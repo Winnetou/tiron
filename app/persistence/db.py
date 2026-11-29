@@ -229,7 +229,7 @@ UNSET: Any = object()  # "leave this column as it is" (None is a real value)
 _OCCURRENCES_SHOWN = 5
 # The legal spellings of an edition count for the editions from up to this many years
 # before or after it (see `Database.get_legal_spellings`).
-LEGAL_SPELLINGS_YEARS = 10
+LEGAL_SPELLINGS_YEARS = 15
 # The most words of a named entity that its forms are looked for.
 _MOST_WORDS = 5
 
@@ -1191,17 +1191,27 @@ class Database:
         is not to be flagged in another of its time: the check is against a bigger,
         contemporary corpus.
 
-        An edition whose year is not known has only its own spellings, and no other
-        edition's year is known to be near its own. None if it has none, or is not
-        stored.
+        The spellings of the external editions (see `create_external_edition`) are
+        added by the same rule: those whose year is within that many years of the
+        edition's. Their year is always known, but an edition whose year is not
+        known has only its own spellings, and no other edition's year is known to
+        be near its own. Empty if it has none, or is not stored.
         """
         rows = self.conn.execute(
-            "SELECT DISTINCT legal.spelling"
+            "SELECT legal.spelling"
             " FROM editions this"
             " JOIN editions other"
             "   ON other.id = this.id"
             "   OR other.year BETWEEN this.year - %(years)s AND this.year + %(years)s"
             " JOIN legal_spellings legal ON legal.edition_id = other.id"
+            " WHERE this.id = %(edition_id)s"
+            " UNION"
+            " SELECT external.spelling"
+            " FROM editions this"
+            " JOIN external_edition other"
+            "   ON other.year BETWEEN this.year - %(years)s AND this.year + %(years)s"
+            " JOIN external_edition_spelling external"
+            "   ON external.external_edition_id = other.id"
             " WHERE this.id = %(edition_id)s",
             {"edition_id": edition_id, "years": LEGAL_SPELLINGS_YEARS},
         ).fetchall()

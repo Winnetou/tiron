@@ -600,6 +600,31 @@ class TestLegalSpellings:
         assert db.get_legal_spellings(earlier.id) == {"jey", "tey"}
         assert db.get_legal_spellings(later.id) == {"jey", "raczey"}
 
+    def external_of_year(self, db, year, *spellings):
+        external = db.create_external_edition(
+            ExternalEdition(author="Bolesław Prus", title=f"Lalka {year}", year=year)
+        )
+        db.create_external_edition_spellings(external.id, list(spellings))
+        return external
+
+    def test_the_spellings_of_external_editions_from_the_same_time_count_too(
+        self, db, edition
+    ):
+        self.legalize(db, edition, "jey")
+        self.external_of_year(db, 1880, "tey", "jey")
+        self.external_of_year(db, 1900, "raczey")
+        self.external_of_year(db, 1879, "far")
+        self.external_of_year(db, 1901, "farther")
+
+        assert db.get_legal_spellings(edition.id) == {"jey", "tey", "raczey"}
+
+    def test_an_edition_without_a_year_gets_no_external_spellings(self, db):
+        edition = self.edition_of_year(db, None)
+        self.legalize(db, edition, "jey")
+        self.external_of_year(db, 1890, "tey")
+
+        assert db.get_legal_spellings(edition.id) == {"jey"}
+
     def test_ten_years_either_way_are_included_and_no_more(self, db, edition):
         near = [self.edition_of_year(db, 1880), self.edition_of_year(db, 1900)]
         far = [self.edition_of_year(db, 1879), self.edition_of_year(db, 1901)]
