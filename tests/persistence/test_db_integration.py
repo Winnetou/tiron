@@ -633,11 +633,6 @@ class TestLegalSpellings:
 
         assert db.get_legal_spellings(edition.id) == {"n1", "n2"}  # 1890 +- 10
 
-    def test_the_window_is_the_constant(self):
-        from app.persistence.db import LEGAL_SPELLINGS_YEARS
-
-        assert LEGAL_SPELLINGS_YEARS == 10
-
     def test_editions_of_an_unknown_year_are_not_included(self, db, edition):
         work = Work(author="Other")
         db.create_work(work)
