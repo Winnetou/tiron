@@ -200,6 +200,7 @@ class TestEditionMetadata:
         title="Lalka",
         place="Warszawa",
         year=1890,
+        page_count=12,
     )
 
     def url(self, edition_id=None):
@@ -221,6 +222,7 @@ class TestEditionMetadata:
             "title": "Lalka",
             "place": "Warszawa",
             "year": 1890,
+            "page_count": 12,
         }
 
     def test_get_an_edition_that_is_not_stored(self, monkeypatch, polona):

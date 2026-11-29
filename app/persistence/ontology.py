@@ -37,8 +37,8 @@ class ExternalEdition(BaseModel):
 class EditionMetadata(BaseModel):
     """What is known of an edition: the `author` and `title` belong to its work
     (`work_id`; `work_editions` is how many editions the work has, this one
-    included), the `place` and `year` to the edition. Each is None if it is not
-    known (the metadata fetched from Polona is not always complete)."""
+    included), the `place`, `year` and `page_count` to the edition. Each is None if
+    it is not known (the metadata fetched from Polona is not always complete)."""
 
     id: UUID
     work_id: UUID
@@ -47,6 +47,9 @@ class EditionMetadata(BaseModel):
     title: str | None = None
     place: str | None = None
     year: int | None = Field(default=None, ge=1500, le=2030)
+    # How many pages the edition has (they are numbered from 0, so the last one is
+    # page_count - 1); None until all its pages have been fetched.
+    page_count: int | None = Field(default=None, ge=1)
 
 
 class Page(BaseModel):

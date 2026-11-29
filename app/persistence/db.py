@@ -475,9 +475,10 @@ class Database:
     def get_edition_metadata(self, edition_id: UUID) -> EditionMetadata | None:
         """What is known of an edition: the `author` and `title` of its work (and
         the work's id, and how many editions the work has), and the `place` and `year`
-        of the edition itself. None if there is no such edition."""
+        of the edition itself, and its `page_count` (None until all its pages are
+        fetched). None if there is no such edition."""
         row = self.conn.execute(
-            "SELECT e.id, e.work_id, w.author, w.title, e.place, e.year,"
+            "SELECT e.id, e.work_id, w.author, w.title, e.place, e.year, e.page_count,"
             " (SELECT count(*) FROM editions o WHERE o.work_id = e.work_id)"
             " AS work_editions"
             " FROM editions e JOIN works w ON w.id = e.work_id WHERE e.id = %s",

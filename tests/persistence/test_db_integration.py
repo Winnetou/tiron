@@ -808,6 +808,14 @@ class TestEditionMetadata:
             year=1880,
         )
 
+    def test_has_the_page_count_when_it_is_known(self, db):
+        edition = self.edition_of(db, "Prus", "Lalka")
+        assert db.get_edition_metadata(edition.id).page_count is None
+
+        db.update_edition(edition.id, page_count=12)
+
+        assert db.get_edition_metadata(edition.id).page_count == 12
+
     def test_says_how_many_editions_the_work_has(self, db):
         first = self.edition_of(db, "Prus", "Lalka")
         db.create_edition(Edition(work_id=first.work_id, year=1900))

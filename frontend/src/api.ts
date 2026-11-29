@@ -854,6 +854,8 @@ export interface EditionMetadata {
   title: string | null
   place: string | null
   year: number | null
+  /** The pages are numbered from 0, so the last is page_count - 1; null if not known yet. */
+  page_count: number | null
 }
 
 /** Calls GET /editions/{editionId}/metadata. */

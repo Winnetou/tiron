@@ -604,6 +604,7 @@ const METADATA: EditionMetadata = {
   title: 'Lalka',
   place: null,
   year: 1890,
+  page_count: null,
 }
 
 /** The ids of the editions on a page of the list: 100 on a page, the first is UUID. */
@@ -9374,6 +9375,37 @@ describe('editing the metadata of the edition', () => {
     await waitFor(() =>
       expect(line().querySelector('.edition-line-text')).toHaveTextContent('NN; Lalka'),
     )
+  })
+
+  it('says "of N" after the page number when the page count is known', async () => {
+    await openPage({ metadata: { ...METADATA, page_count: 12 } })
+    await screen.findByText('Page 0 of 12')
+  })
+
+  it('says only "Page N" when the page count is not known', async () => {
+    await openPage()
+    await waitFor(() => expect(pageText().textContent).toBe('text of page 0'))
+    await waitFor(() => expect(calledUrls()).toContain(`GET /editions/${UUID}/metadata`))
+    expect(screen.getByText('Page 0')).toBeInTheDocument()
+    expect(screen.queryByText(/^Page 0 of/)).toBeNull()
+  })
+
+  it('disables Next page on the last page (page_count - 1), and only there', async () => {
+    await openPage({ metadata: { ...METADATA, page_count: 2 } }, 0)
+    await screen.findByText('Page 0 of 2')
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }))
+
+    await screen.findByText('Page 1 of 2')
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  })
+
+  it('leaves Next page enabled when the page count is not known', async () => {
+    await openPage({}, 3)
+    await waitFor(() => expect(pageText().textContent).toBe('text of page 3'))
+
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeEnabled()
   })
 
   it('shows no line of text, only the button, when the metadata cannot be had', async () => {
