@@ -9318,7 +9318,8 @@ describe('editing the metadata of the edition', () => {
     screen.getByRole('button', { name: 'Edit the metadata of the edition' })
   const panel = () => screen.queryByRole('dialog', { name: 'Edition metadata' })
   const field = (name: string) =>
-    screen.getByRole(name === 'Year' ? 'combobox' : 'textbox', { name })
+    // (Year is a select, Place a text with a list of suggestions: both are comboboxes)
+    screen.getByRole(name === 'Year' || name === 'Place' ? 'combobox' : 'textbox', { name })
   const saveButton = () => screen.getByRole('button', { name: 'Save' })
   const metadataCalls = () => calls.filter((c) => c.url.endsWith('/metadata'))
 
@@ -9462,7 +9463,7 @@ describe('editing the metadata of the edition', () => {
 
     expect(work.getByRole('textbox', { name: 'Author' })).toBeInTheDocument()
     expect(work.getByRole('textbox', { name: 'Title' })).toBeInTheDocument()
-    expect(edition.getByRole('textbox', { name: 'Place' })).toBeInTheDocument()
+    expect(edition.getByRole('combobox', { name: 'Place' })).toBeInTheDocument()
     expect(edition.getByRole('combobox', { name: 'Year' })).toBeInTheDocument()
   })
 
@@ -9478,6 +9479,22 @@ describe('editing the metadata of the edition', () => {
     await open({ metadata: { ...METADATA, work_editions: 1 } })
 
     expect(await screen.findByText(/No other edition has this work/)).toBeInTheDocument()
+  })
+
+  it('suggests the common places for the field Place, which stays a free text', async () => {
+    await open()
+    await waitFor(() => expect(field('Title')).toHaveValue('Lalka'))
+
+    const input = field('Place')
+    const list = document.getElementById(input.getAttribute('list')!)!
+    expect(list.tagName).toBe('DATALIST')
+    expect([...list.querySelectorAll('option')].map((o) => o.value)).toEqual([
+      'Warszawa', 'Łódź', 'Lwów', 'Poznań', 'Kraków', 'Wilno', 'Bydgoszcz', 'Częstochowa',
+      'Katowice', 'Sosnowiec', 'Chorzów', 'Lublin', 'Gdynia', 'Białystok', 'Kalisz',
+    ])
+    await userEvent.type(input, 'Tarnów')
+    expect(input).toHaveValue('Tarnów')
+    expect(saveButton()).toBeEnabled()
   })
 
   it('Save waits for a change', async () => {

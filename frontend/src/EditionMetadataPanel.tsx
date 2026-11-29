@@ -6,6 +6,30 @@ import {
 } from './api'
 import { Loading } from './Loading'
 
+/**
+ * The places that most of the editions are from: the big cities of Poland of the
+ * 19th century and after. The place stays a free text; these are only suggested
+ * (the browser lists them when the field is clicked, and those that fit what has
+ * been typed as it is typed).
+ */
+const COMMON_PLACES = [
+  'Warszawa',
+  'Łódź',
+  'Lwów',
+  'Poznań',
+  'Kraków',
+  'Wilno',
+  'Bydgoszcz',
+  'Częstochowa',
+  'Katowice',
+  'Sosnowiec',
+  'Chorzów',
+  'Lublin',
+  'Gdynia',
+  'Białystok',
+  'Kalisz',
+]
+
 type Loaded =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
@@ -196,8 +220,15 @@ export default function EditionMetadataPanel({
                     value={fields.place}
                     maxLength={300}
                     disabled={busy}
+                    list="metadata-places"
+                    autoComplete="off"
                     onChange={(event) => change('place', event.target.value)}
                   />
+                  <datalist id="metadata-places">
+                    {COMMON_PLACES.map((place) => (
+                      <option key={place} value={place} />
+                    ))}
+                  </datalist>
                 </label>
                 <label className="metadata-field">
                   Year
