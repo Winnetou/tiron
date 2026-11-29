@@ -270,9 +270,12 @@ def search_editions(
 @app.get("/editions/{edition_id}/metadata", response_model=EditionMetadata)
 def get_edition_metadata(edition_id: UUID) -> EditionMetadata:
     """What is known of a stored edition: `{"id": ..., "work_id": ..., "work_editions":
-    2, "author": ..., "title": ..., "place": ..., "year": ...}`. The `author` and
+    2, "author": ..., "title": ..., "place": ..., "year": ...,
+    "page_count": ...}`. The `author` and
     `title` are those of the edition's work (`work_id`; `work_editions` is how many
-    editions the work has), the `place` and `year` those of the edition. `null` is
+    editions the work has), the `place`, `year` and `page_count` those of the
+    edition (the pages are numbered from 0, so the last is `page_count - 1`;
+    `null` until all of them are fetched). `null` is
     what is not known (the metadata that is fetched from Polona is not always
     complete). It is shown in the panel where it is edited (`PATCH` of the same
     address).

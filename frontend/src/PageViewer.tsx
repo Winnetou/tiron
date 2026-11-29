@@ -235,6 +235,9 @@ export default function PageViewer({
   const scanDone = page.scan_uri !== null && scan?.src === page.scan_uri
   const scanLoading = page.scan_uri !== null && !scanDone
   const scanFailed = scanDone && scan.failed
+  // The pages are numbered from 0: with a known count, the last one is count - 1
+  const onLastPage =
+    metadata?.page_count != null && page.number >= metadata.page_count - 1
   const [viewedPage, setViewedPage] = useState(page.number)
   if (viewedPage !== page.number) {
     setViewedPage(page.number)
@@ -463,14 +466,17 @@ export default function PageViewer({
               <Arrow direction="left" />
             </button>
           </span>
-          <span>Page {page.number}</span>
+          <span>
+            Page {page.number}
+            {metadata?.page_count != null && ` of ${metadata.page_count}`}
+          </span>
           <button
             type="button"
             className="page-nav-button next"
             aria-label="Next page"
             data-tooltip="Next page"
             onClick={onNext}
-            disabled={busy}
+            disabled={busy || onLastPage}
           >
             <Arrow direction="right" />
           </button>
