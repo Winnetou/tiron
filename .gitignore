@@ -1,3 +1,6 @@
+# i use it for prompts
+.specs 
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

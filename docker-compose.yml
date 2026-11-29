@@ -45,7 +45,16 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       # The backend sends tasks to the celery-worker through the broker.
       CELERY_BROKER_URL: amqp://${RABBITMQ_USER:-tiron}:${RABBITMQ_PASSWORD:-tiron}@rabbitmq:5672//
-    volumes: 
+    # Development: uvicorn restarts itself when a file of ./app (mounted below)
+    # changes. (The image's CMD, without --reload, is what production runs.)
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --reload
+      - --reload-dir=/app/app
+    volumes:
       - ./app:/app/app
     ports:
       - "${BACKEND_PORT:-8000}:8000"
