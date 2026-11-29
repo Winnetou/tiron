@@ -14,6 +14,7 @@ from fastapi_pagination import Page as PaginatedPage
 from fastapi_pagination import Params, set_page, set_params
 
 from app.persistence.db import (
+    LEGAL_SPELLINGS_YEARS,
     Database,
     ExternalEditionExists,
     WorkExists,
@@ -589,14 +590,15 @@ class TestLegalSpellings:
         assert db.get_legal_spellings(uuid4()) == set()
 
     def test_the_spellings_of_editions_from_the_same_time_count_too(self, db, edition):
-        earlier = self.edition_of_year(db, 1885)
-        later = self.edition_of_year(db, 1897)
+        near = LEGAL_SPELLINGS_YEARS - 3
+        earlier = self.edition_of_year(db, 1890 - near)
+        later = self.edition_of_year(db, 1890 + near)
         self.legalize(db, edition, "jey")
         self.legalize(db, earlier, "tey")
         self.legalize(db, later, "raczey")
 
         assert db.get_legal_spellings(edition.id) == {"jey", "tey", "raczey"}
-        # (the edition of 1890 is within 10 years of both, the two are 12 apart)
+        # (the edition of 1890 is within the years of both, the two are further apart)
         assert db.get_legal_spellings(earlier.id) == {"jey", "tey"}
         assert db.get_legal_spellings(later.id) == {"jey", "raczey"}
 
@@ -611,10 +613,10 @@ class TestLegalSpellings:
         self, db, edition
     ):
         self.legalize(db, edition, "jey")
-        self.external_of_year(db, 1880, "tey", "jey")
-        self.external_of_year(db, 1900, "raczey")
-        self.external_of_year(db, 1879, "far")
-        self.external_of_year(db, 1901, "farther")
+        self.external_of_year(db, 1890 - LEGAL_SPELLINGS_YEARS, "tey", "jey")
+        self.external_of_year(db, 1890 + LEGAL_SPELLINGS_YEARS, "raczey")
+        self.external_of_year(db, 1889 - LEGAL_SPELLINGS_YEARS, "far")
+        self.external_of_year(db, 1891 + LEGAL_SPELLINGS_YEARS, "farther")
 
         assert db.get_legal_spellings(edition.id) == {"jey", "tey", "raczey"}
 
@@ -625,13 +627,20 @@ class TestLegalSpellings:
 
         assert db.get_legal_spellings(edition.id) == {"jey"}
 
-    def test_ten_years_either_way_are_included_and_no_more(self, db, edition):
-        near = [self.edition_of_year(db, 1880), self.edition_of_year(db, 1900)]
-        far = [self.edition_of_year(db, 1879), self.edition_of_year(db, 1901)]
+    def test_the_years_either_way_are_included_and_no_more(self, db, edition):
+        years = LEGAL_SPELLINGS_YEARS
+        near = [
+            self.edition_of_year(db, 1890 - years),
+            self.edition_of_year(db, 1890 + years),
+        ]
+        far = [
+            self.edition_of_year(db, 1889 - years),
+            self.edition_of_year(db, 1891 + years),
+        ]
         for e, spelling in zip(near + far, ("n1", "n2", "f1", "f2"), strict=True):
             self.legalize(db, e, spelling)
 
-        assert db.get_legal_spellings(edition.id) == {"n1", "n2"}  # 1890 +- 10
+        assert db.get_legal_spellings(edition.id) == {"n1", "n2"}  # 1890 +- the years
 
     def test_editions_of_an_unknown_year_are_not_included(self, db, edition):
         work = Work(author="Other")

@@ -1186,7 +1186,7 @@ class Database:
     def get_legal_spellings(self, edition_id: UUID) -> set[str]:
         """The spellings that are legal for an edition: those of the edition itself,
         and those of every edition from the same time, whose year is known and is at
-        most `LEGAL_SPELLINGS_YEARS` (10) years before or after the year of this one.
+        most `LEGAL_SPELLINGS_YEARS` (15) years before or after the year of this one.
         Print of one period spells alike, so what a person accepted in one edition
         is not to be flagged in another of its time: the check is against a bigger,
         contemporary corpus.

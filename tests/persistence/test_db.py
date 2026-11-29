@@ -5,7 +5,12 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from app.persistence.db import Database, ReconnectingConnection, get_conninfo
+from app.persistence.db import (
+    LEGAL_SPELLINGS_YEARS,
+    Database,
+    ReconnectingConnection,
+    get_conninfo,
+)
 from app.persistence.ontology import PageMatches, TokenMatch
 from app.text_tools.tei_xml import mark_section, text_to_tei_xml
 
@@ -183,7 +188,7 @@ def test_get_similar_misspellings_looks_at_the_text_of_each_page(monkeypatch):
     # the last query is the one for the legal spellings (of the edition and its time)
     assert connect.return_value.execute.call_args.args[1] == {
         "edition_id": edition_id,
-        "years": 10,
+        "years": LEGAL_SPELLINGS_YEARS,
     }
 
 
