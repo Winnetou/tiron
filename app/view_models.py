@@ -1,6 +1,6 @@
 """Request and response models of the API."""
 
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import Query
@@ -8,6 +8,7 @@ from fastapi_pagination import Page as PaginatedPage
 from fastapi_pagination.customization import CustomizedPage, UseParamsFields
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.persistence.enums import FlaggedReason, LiteratureType, TranslationLanguage
 from app.persistence.ontology import Page, Spelling
 
 COLLECTION_PAGE_SIZE = 100
@@ -73,9 +74,13 @@ class LoginResult(BaseModel):
 
 class EditionMetadataUpdate(BaseModel):
     """The metadata of an edition that can be edited: `author` and `title` (of its
-    work), and `place` and `year` of the edition. A field that is not in the request
-    is left as it is; one that is `null` or only white space is cleared. Any other
-    field is rejected."""
+    work), and of the edition `place`, `year`, `contains_text`, `flagged_content`,
+    `flagged_reason`, `work_type`, `is_translation`, `original_language` (a
+    `TranslationLanguage`: its ISO 639-3 code, like `deu`), `original_title` and
+    `translator`. A field that is not in the request is left as it is; one that is
+    `null` or only white space is cleared, except the four that cannot be unknown
+    (`contains_text`, `flagged_content`, `work_type` and `is_translation`: `null` is
+    refused). Any other field is rejected."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -83,19 +88,32 @@ class EditionMetadataUpdate(BaseModel):
     title: str | None = Field(default=None, max_length=1000)
     place: str | None = Field(default=None, max_length=300)
     year: int | None = Field(default=None, ge=1500, le=2030)
+    contains_text: bool | None = None
+    flagged_content: bool | None = None
+    flagged_reason: FlaggedReason | None = None
+    work_type: LiteratureType | None = None
+    is_translation: bool | None = None
+    original_language: TranslationLanguage | None = None
+    original_title: str | None = Field(default=None, max_length=1000)
+    translator: str | None = Field(default=None, max_length=300)
 
     @model_validator(mode="after")
     def check_fields(self) -> EditionMetadataUpdate:
         if not self.model_fields_set:
-            raise ValueError("Give at least one of author, title, place and year")
-        for name in ("author", "title", "place"):
+            raise ValueError(
+                "Give at least one of " + ", ".join(type(self).model_fields)
+            )
+        for name in ("contains_text", "flagged_content", "work_type", "is_translation"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        for name in ("author", "title", "place", "original_title", "translator"):
             value = getattr(self, name)
             if isinstance(value, str):
                 # the same text, trimmed, with each run of white space as one space
                 setattr(self, name, " ".join(value.split()) or None)
         return self
 
-    def changes(self) -> dict[str, str | int | None]:
+    def changes(self) -> dict[str, Any]:
         """The fields that were given, with their new values (None clears one)."""
         return {name: getattr(self, name) for name in self.model_fields_set}
 

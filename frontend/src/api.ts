@@ -841,6 +841,110 @@ export function markSection(
   })
 }
 
+/** What kind of work an edition is (the backend's LiteratureType). */
+export const LITERATURE_TYPES = [
+  'NOVEL',
+  'NOVELLA',
+  'SHORT_STORY',
+  'EPIC_POETRY',
+  'POETRY',
+  'PLAY',
+  'ESSAY',
+  'MEMOIR',
+  'AUTOBIOGRAPHY',
+  'BIOGRAPHY',
+  'LETTERS',
+  'DIARY',
+  'FOLKTALE',
+  'FAIRY_TALE',
+  'MYTHOLOGY',
+  'HANDBOOK',
+  'TEXTBOOK',
+  'SCHOLARLY_WORK',
+  'REFERENCE_WORK',
+  'RELIGIOUS_TEXT',
+  'HISTORICAL_DOCUMENT',
+  'ANTHOLOGY',
+  'COLLECTION',
+  'SELF_HELP',
+  'JOKE_COLLECTION',
+  'TECHNICAL_MANUAL',
+  'COOKBOOK',
+  'GRAPHIC_NOVEL',
+  'OTHER',
+] as const
+export type LiteratureType = (typeof LITERATURE_TYPES)[number]
+
+/** Why the content of an edition is flagged (the backend's FlaggedReason). */
+export const FLAGGED_REASONS = [
+  'RACIST',
+  'ANTISEMITIC',
+  'EXTREME_POLITICS',
+  'VIOLENCE',
+  'ADULT_CONTENT',
+] as const
+export type FlaggedReason = (typeof FLAGGED_REASONS)[number]
+
+/**
+ * A language that an edition can be translated from (the backend's
+ * TranslationLanguage): its ISO 639-3 code and its name. The living ones first, then
+ * the dead and historical ones.
+ */
+export const LIVING_LANGUAGES = [
+  { code: 'eng', name: 'English' },
+  { code: 'fra', name: 'French' },
+  { code: 'deu', name: 'German' },
+  { code: 'spa', name: 'Spanish' },
+  { code: 'ita', name: 'Italian' },
+  { code: 'por', name: 'Portuguese' },
+  { code: 'nld', name: 'Dutch' },
+  { code: 'rus', name: 'Russian' },
+  { code: 'pol', name: 'Polish' },
+  { code: 'ces', name: 'Czech' },
+  { code: 'swe', name: 'Swedish' },
+  { code: 'nor', name: 'Norwegian' },
+  { code: 'dan', name: 'Danish' },
+  { code: 'fin', name: 'Finnish' },
+  { code: 'tur', name: 'Turkish' },
+  { code: 'ara', name: 'Arabic' },
+  { code: 'heb', name: 'Hebrew' },
+  { code: 'fas', name: 'Persian' },
+  { code: 'hin', name: 'Hindi' },
+  { code: 'ben', name: 'Bengali' },
+  { code: 'urd', name: 'Urdu' },
+  { code: 'tam', name: 'Tamil' },
+  { code: 'zho', name: 'Chinese' },
+  { code: 'jpn', name: 'Japanese' },
+  { code: 'kor', name: 'Korean' },
+  { code: 'vie', name: 'Vietnamese' },
+  { code: 'tha', name: 'Thai' },
+  { code: 'ind', name: 'Indonesian' },
+  { code: 'msa', name: 'Malay' },
+  { code: 'swa', name: 'Swahili' },
+] as const
+
+export const HISTORICAL_LANGUAGES = [
+  { code: 'grc', name: 'Ancient Greek' },
+  { code: 'lat', name: 'Latin' },
+  { code: 'ang', name: 'Old English' },
+  { code: 'enm', name: 'Middle English' },
+  { code: 'fro', name: 'Old French' },
+  { code: 'non', name: 'Old Norse' },
+  { code: 'got', name: 'Gothic' },
+  { code: 'san', name: 'Sanskrit' },
+  { code: 'pli', name: 'Pali' },
+  { code: 'sux', name: 'Sumerian' },
+  { code: 'akk', name: 'Akkadian' },
+  { code: 'egy', name: 'Ancient Egyptian' },
+  { code: 'hbo', name: 'Biblical Hebrew' },
+  { code: 'chu', name: 'Church Slavonic' },
+  { code: 'xcl', name: 'Classical Armenian' },
+] as const
+
+export type TranslationLanguage =
+  | (typeof LIVING_LANGUAGES)[number]['code']
+  | (typeof HISTORICAL_LANGUAGES)[number]['code']
+
 /**
  * What is known of an edition (EditionMetadata); null is not known. The author and
  * title are those of its work, which `work_editions` editions have (this one too);
@@ -856,7 +960,38 @@ export interface EditionMetadata {
   year: number | null
   /** The pages are numbered from 0, so the last is page_count - 1; null if not known yet. */
   page_count: number | null
+  /** Whether the edition has a text (it is not only pictures). */
+  contains_text: boolean
+  /** Whether the content is flagged; flagged_reason then says why. */
+  flagged_content: boolean
+  flagged_reason: FlaggedReason | null
+  work_type: LiteratureType
+  /** Whether it is a translation; the three that follow are then known. */
+  is_translation: boolean
+  /** The ISO 639-3 code of a TranslationLanguage, like "deu". */
+  original_language: TranslationLanguage | null
+  original_title: string | null
+  translator: string | null
 }
+
+/** The fields of EditionMetadata that PATCH can change. */
+export type EditionMetadataChanges = Partial<
+  Pick<
+    EditionMetadata,
+    | 'author'
+    | 'title'
+    | 'place'
+    | 'year'
+    | 'contains_text'
+    | 'flagged_content'
+    | 'flagged_reason'
+    | 'work_type'
+    | 'is_translation'
+    | 'original_language'
+    | 'original_title'
+    | 'translator'
+  >
+>
 
 /** Calls GET /editions/{editionId}/metadata. */
 export function getEditionMetadata(editionId: string): Promise<EditionMetadata> {
@@ -866,11 +1001,13 @@ export function getEditionMetadata(editionId: string): Promise<EditionMetadata> 
 /**
  * Calls PATCH /editions/{editionId}/metadata: the backend changes the fields that
  * are given (null clears one) and answers with the metadata as it is now. The author
- * and title are changed in the edition's work, the place and year in the edition.
+ * and title are changed in the edition's work, the rest in the edition. The four that
+ * cannot be unknown (contains_text, flagged_content, work_type, is_translation) are
+ * never null.
  */
 export function updateEditionMetadata(
   editionId: string,
-  fields: Partial<Pick<EditionMetadata, 'author' | 'title' | 'place' | 'year'>>,
+  fields: EditionMetadataChanges,
 ): Promise<EditionMetadata> {
   return request<EditionMetadata>(`/editions/${editionId}/metadata`, {
     method: 'PATCH',

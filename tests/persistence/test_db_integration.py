@@ -20,6 +20,7 @@ from app.persistence.db import (
     WorkExists,
     get_conninfo,
 )
+from app.persistence.enums import FlaggedReason, LiteratureType
 from app.persistence.ontology import (
     Correction,
     Edition,
@@ -31,6 +32,7 @@ from app.persistence.ontology import (
     Work,
 )
 from app.persistence.passwords import hash_password
+from app.persistence.schema import SCHEMA
 from app.persistence.schema_creator import SchemaCreator
 from app.text_tools.tei_xml import mark_section, text_to_tei_xml
 from app.view_models import CollectionEdition
@@ -889,6 +891,154 @@ class TestEditionMetadata:
 
         with pytest.raises(ValueError):
             db.update_edition_metadata(edition.id, {"work_id": str(uuid4())})
+
+    def test_an_edition_has_the_defaults_of_the_details(self, db):
+        edition = self.edition_of(db, "Prus", "Lalka")
+
+        found = db.get_edition_metadata(edition.id)
+
+        assert (found.contains_text, found.flagged_content) == (True, False)
+        assert (found.flagged_reason, found.work_type) == (None, LiteratureType.OTHER)
+        assert found.is_translation is False
+        assert (found.original_language, found.original_title, found.translator) == (
+            None,
+            None,
+            None,
+        )
+
+    def test_the_details_are_stored_with_the_edition(self, db):
+        work = db.create_work(Work(author="Schiller", title="Zbójcy"))
+        edition = db.create_edition(
+            Edition(
+                work_id=work.id,
+                year=1890,
+                contains_text=False,
+                flagged_content=True,
+                flagged_reason=FlaggedReason.EXTREME_POLITICS,
+                work_type=LiteratureType.PLAY,
+                is_translation=True,
+                original_language="deu",
+                original_title="Die Räuber",
+                translator="Jan Kowalski",
+            )
+        )
+
+        assert db.get_edition(edition.id) == edition
+        found = db.get_edition_metadata(edition.id)
+        assert found.work_type is LiteratureType.PLAY
+        assert found.flagged_reason is FlaggedReason.EXTREME_POLITICS
+        assert (found.contains_text, found.flagged_content) == (False, True)
+        assert (found.original_language, found.translator) == ("deu", "Jan Kowalski")
+
+    def test_changes_the_details_of_the_edition_alone(self, db):
+        first = self.edition_of(db, "Prus", "Lalka")
+        second = db.create_edition(Edition(work_id=first.work_id, year=1900))
+
+        found = db.update_edition_metadata(
+            first.id,
+            {
+                "work_type": LiteratureType.NOVEL,
+                "flagged_content": True,
+                "flagged_reason": FlaggedReason.VIOLENCE,
+                "is_translation": True,
+                "original_language": "pol",
+                "original_title": "Lalka",
+                "translator": "Anna Nowak",
+                "contains_text": False,
+            },
+        )
+
+        assert found.work_type is LiteratureType.NOVEL
+        assert found.flagged_reason is FlaggedReason.VIOLENCE
+        assert (found.flagged_content, found.is_translation) == (True, True)
+        assert (found.contains_text, found.translator) == (False, "Anna Nowak")
+        assert (found.original_language, found.original_title) == ("pol", "Lalka")
+        # another edition of the work: not changed
+        other = db.get_edition_metadata(second.id)
+        assert other.work_type is LiteratureType.OTHER
+        assert (other.contains_text, other.flagged_content) == (True, False)
+
+    def test_the_details_that_can_be_unknown_are_cleared_by_none(self, db):
+        edition = self.edition_of(db, "Prus", "Lalka")
+        db.update_edition_metadata(
+            edition.id,
+            {"flagged_reason": FlaggedReason.RACIST, "original_language": "deu"},
+        )
+
+        found = db.update_edition_metadata(
+            edition.id, {"flagged_reason": None, "original_language": None}
+        )
+
+        assert (found.flagged_reason, found.original_language) == (None, None)
+
+    @pytest.mark.parametrize(
+        "column", ["contains_text", "flagged_content", "work_type", "is_translation"]
+    )
+    def test_the_details_that_cannot_be_unknown_are_refused_as_none(self, db, column):
+        edition = self.edition_of(db, "Prus", "Lalka")
+
+        with pytest.raises(psycopg.errors.NotNullViolation):
+            db.update_edition_metadata(edition.id, {column: None})
+
+    @pytest.mark.parametrize("language", ["pl", "deut", "DEU", "d3u", "de ", ""])
+    def test_the_database_refuses_what_is_not_an_iso_639_3_code(self, db, language):
+        edition = self.edition_of(db, "Prus", "Lalka")
+
+        with pytest.raises(psycopg.errors.CheckViolation):
+            db.update_edition_metadata(edition.id, {"original_language": language})
+
+
+class TestEnumerationsOfTheDatabase:
+    """The database types have the values of the Python enumerations."""
+
+    @pytest.mark.parametrize(
+        ("type_name", "enumeration"),
+        [("literature_type", LiteratureType), ("flagged_reason", FlaggedReason)],
+    )
+    def test_the_values_are_the_same_in_the_same_order(
+        self, db, type_name, enumeration
+    ):
+        rows = db.conn.execute(
+            "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid"
+            " WHERE t.typname = %s ORDER BY e.enumsortorder",
+            (type_name,),
+        ).fetchall()
+
+        assert [row["enumlabel"] for row in rows] == [m.value for m in enumeration]
+
+    def test_the_schema_can_be_run_again_and_adds_the_columns_to_an_old_table(self, db):
+        """What a database that has the old `editions` gets from the schema."""
+        with pytest.raises(_Rollback), db.conn.transaction():
+            db.conn.execute("CREATE SCHEMA scratch")
+            db.conn.execute("SET LOCAL search_path TO scratch, public")
+            db.conn.execute(
+                "CREATE TABLE works (id uuid PRIMARY KEY, author text, title text)"
+            )
+            db.conn.execute(
+                "CREATE TABLE editions (id uuid PRIMARY KEY,"
+                " work_id uuid NOT NULL REFERENCES works (id), place text,"
+                " year integer, fetched_completed boolean NOT NULL DEFAULT false,"
+                " page_count integer)"
+            )
+            work, edition = uuid4(), uuid4()
+            db.conn.execute("INSERT INTO works (id) VALUES (%s)", (work,))
+            db.conn.execute(
+                "INSERT INTO editions (id, work_id) VALUES (%s, %s)", (edition, work)
+            )
+
+            db.conn.execute(SCHEMA)
+            db.conn.execute(SCHEMA)  # again: nothing breaks
+
+            row = db.conn.execute(
+                "SELECT * FROM scratch.editions WHERE id = %s", (edition,)
+            ).fetchone()
+            assert row["contains_text"] is True  # the row of before has the defaults
+            assert row["work_type"] == "OTHER"
+            raise _Rollback
+
+
+class _Rollback(Exception):
+    """Ends the transaction of a test that must not leave anything behind."""
 
 
 def test_list_collection_pages_the_ids_in_order(db):

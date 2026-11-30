@@ -44,8 +44,8 @@ type State =
 
 /**
  * The main page: the editions of the collection as links, 100 on a page, with
- * Previous and Next to move between the pages of the list. Each link is the
- * address of the first page of its edition.
+ * Previous and Next to move between the pages of the list (above the list and
+ * below it). Each link is the address of the first page of its edition.
  *
  * A small search button is in the top right corner, above the title. It shows (and
  * hides) a box with two fields, author and title (rounded, with the name as the
@@ -127,6 +127,31 @@ export default function EditionList() {
   const list = state.kind === 'done' ? state.list : null
   const items = list?.items ?? []
   const pages = list?.pages
+  // Previous and Next with the number of the page: above the list and below it, so
+  // that neither the top nor the bottom has to be scrolled to
+  const pager = (
+    <div className="editions-pages review-styled">
+      <button
+        type="button"
+        aria-label="Previous"
+        disabled={number <= 1}
+        onClick={() => show(number - 1)}
+      >
+        &laquo;
+      </button>
+      <span>
+        Page {number} of {Math.max(pages ?? 1, 1)}
+      </span>
+      <button
+        type="button"
+        aria-label="Next"
+        disabled={number >= (pages ?? 1)}
+        onClick={() => show(number + 1)}
+      >
+        &raquo;
+      </button>
+    </div>
+  )
   return (
     <nav className="editions" aria-label="Editions">
       <div className="editions-tools">
@@ -193,6 +218,7 @@ export default function EditionList() {
             : `${list.total} ${list.total === 1 ? 'edition' : 'editions'} found.`}
         </p>
       )}
+      {pager}
       <ul>
         {items.map((item) => (
           <li key={item.id}>
@@ -200,27 +226,7 @@ export default function EditionList() {
           </li>
         ))}
       </ul>
-      <div className="editions-pages review-styled">
-        <button
-          type="button"
-          aria-label="Previous"
-          disabled={number <= 1}
-          onClick={() => show(number - 1)}
-        >
-          &laquo;
-        </button>
-        <span>
-          Page {number} of {Math.max(pages ?? 1, 1)}
-        </span>
-        <button
-          type="button"
-          aria-label="Next"
-          disabled={number >= (pages ?? 1)}
-          onClick={() => show(number + 1)}
-        >
-          &raquo;
-        </button>
-      </div>
+      {pager}
       <p className="art-credit">
         Albrecht Dürer, <em>The Four Horsemen</em>, 1498, woodcut (detail). National Gallery
         of Art, Washington. CC0.

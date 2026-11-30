@@ -14,6 +14,7 @@ import app.text_tools.spelling as spelling
 from app.auth import require_login
 from app.main import app, db
 from app.persistence.db import WorkExists
+from app.persistence.enums import FlaggedReason, LiteratureType, TranslationLanguage
 from app.persistence.ontology import Edition, EditionMetadata, LegalSpelling, Page
 from app.polona.polona_connector import EditionNotFoundError, PolonaError
 from app.text_tools.ner import NerModelUnavailable
@@ -223,7 +224,42 @@ class TestEditionMetadata:
             "place": "Warszawa",
             "year": 1890,
             "page_count": 12,
+            "contains_text": True,
+            "flagged_content": False,
+            "flagged_reason": None,
+            "work_type": "OTHER",
+            "is_translation": False,
+            "original_language": None,
+            "original_title": None,
+            "translator": None,
         }
+
+    def test_get_gives_the_details_that_are_set(self, monkeypatch):
+        translated = self.META.model_copy(
+            update={
+                "work_type": LiteratureType.NOVEL,
+                "flagged_content": True,
+                "flagged_reason": FlaggedReason.VIOLENCE,
+                "is_translation": True,
+                "original_language": TranslationLanguage.GERMAN,
+                "original_title": "Die Räuber",
+                "translator": "Jan Kowalski",
+            }
+        )
+        monkeypatch.setattr(
+            db, "get_edition_metadata", mock.Mock(return_value=translated)
+        )
+
+        body = client.get(self.url()).json()
+
+        assert body["work_type"] == "NOVEL"
+        assert (body["flagged_content"], body["flagged_reason"]) == (True, "VIOLENCE")
+        assert body["is_translation"] is True
+        assert (body["original_language"], body["original_title"]) == (
+            "deu",
+            "Die Räuber",
+        )
+        assert body["translator"] == "Jan Kowalski"
 
     def test_get_an_edition_that_is_not_stored(self, monkeypatch, polona):
         monkeypatch.setattr(db, "get_edition_metadata", mock.Mock(return_value=None))
@@ -257,6 +293,65 @@ class TestEditionMetadata:
 
         update.assert_called_once_with(self.META.id, {"title": None, "place": None})
 
+    def test_patch_changes_the_details(self, monkeypatch):
+        update = mock.Mock(return_value=self.META)
+        monkeypatch.setattr(db, "update_edition_metadata", update)
+
+        response = client.patch(
+            self.url(),
+            json={
+                "work_type": "POETRY",
+                "contains_text": False,
+                "flagged_content": True,
+                "flagged_reason": "RACIST",
+                "is_translation": True,
+                "original_language": "deu",
+                "original_title": "  Die   Räuber ",
+                "translator": " Jan  Kowalski",
+            },
+        )
+
+        assert response.status_code == 200
+        update.assert_called_once_with(
+            self.META.id,
+            {
+                "work_type": LiteratureType.POETRY,
+                "contains_text": False,
+                "flagged_content": True,
+                "flagged_reason": FlaggedReason.RACIST,
+                "is_translation": True,
+                "original_language": TranslationLanguage.GERMAN,
+                "original_title": "Die Räuber",
+                "translator": "Jan Kowalski",
+            },
+        )
+
+    def test_the_details_that_can_be_unknown_are_cleared_by_null_or_blank(
+        self, monkeypatch
+    ):
+        update = mock.Mock(return_value=self.META)
+        monkeypatch.setattr(db, "update_edition_metadata", update)
+
+        client.patch(
+            self.url(),
+            json={
+                "flagged_reason": None,
+                "original_language": None,
+                "original_title": None,
+                "translator": " ",
+            },
+        )
+
+        update.assert_called_once_with(
+            self.META.id,
+            {
+                "flagged_reason": None,
+                "original_language": None,
+                "original_title": None,
+                "translator": None,
+            },
+        )
+
     def test_an_edition_that_is_not_stored(self, monkeypatch):
         monkeypatch.setattr(db, "update_edition_metadata", mock.Mock(return_value=None))
 
@@ -284,6 +379,23 @@ class TestEditionMetadata:
             {"id": str(uuid4())},
             {"work_id": str(uuid4())},
             {"author": "x" * 301},
+            {"work_type": "BALLAD"},
+            {"work_type": "novel"},
+            {"flagged_reason": "RUDE"},
+            {"contains_text": "maybe"},
+            {"original_language": "pl"},
+            {"original_language": "deut"},
+            {"original_language": "d3u"},
+            {"original_language": "DEU"},  # the code is lower case
+            {"original_language": "xyz"},  # three letters, but not one of the languages
+            {"original_language": "German"},
+            {"original_title": "x" * 1001},
+            {"translator": "x" * 301},
+            # these cannot be unknown
+            {"contains_text": None},
+            {"flagged_content": None},
+            {"work_type": None},
+            {"is_translation": None},
         ],
     )
     def test_a_body_that_is_not_valid_is_422(self, monkeypatch, body):

@@ -230,6 +230,22 @@ _OCCURRENCES_SHOWN = 5
 # The legal spellings of an edition count for the editions from up to this many years
 # before or after it (see `Database.get_legal_spellings`).
 LEGAL_SPELLINGS_YEARS = 15
+
+# The columns that `update_edition_metadata` changes: those of the work (they are
+# shared by all its editions) and those of the edition.
+WORK_COLUMNS = ("author", "title")
+EDITION_COLUMNS = (
+    "place",
+    "year",
+    "contains_text",
+    "flagged_content",
+    "flagged_reason",
+    "work_type",
+    "is_translation",
+    "original_language",
+    "original_title",
+    "translator",
+)
 # The most words of a named entity that its forms are looked for.
 _MOST_WORDS = 5
 
@@ -419,8 +435,11 @@ class Database:
     def create_edition(self, edition: Edition) -> Edition:
         row = self.conn.execute(
             "INSERT INTO editions"
-            " (id, work_id, place, year, fetched_completed, page_count)"
-            " VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
+            " (id, work_id, place, year, fetched_completed, page_count,"
+            " contains_text, flagged_content, flagged_reason, work_type,"
+            " is_translation, original_language, original_title, translator)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " RETURNING *",
             (
                 edition.id,
                 edition.work_id,
@@ -428,6 +447,14 @@ class Database:
                 edition.year,
                 edition.fetched_completed,
                 edition.page_count,
+                edition.contains_text,
+                edition.flagged_content,
+                edition.flagged_reason,
+                edition.work_type,
+                edition.is_translation,
+                edition.original_language,
+                edition.original_title,
+                edition.translator,
             ),
         ).fetchone()
         return Edition.model_validate(row)
@@ -479,6 +506,8 @@ class Database:
         fetched). None if there is no such edition."""
         row = self.conn.execute(
             "SELECT e.id, e.work_id, w.author, w.title, e.place, e.year, e.page_count,"
+            " e.contains_text, e.flagged_content, e.flagged_reason, e.work_type,"
+            " e.is_translation, e.original_language, e.original_title, e.translator,"
             " (SELECT count(*) FROM editions o WHERE o.work_id = e.work_id)"
             " AS work_editions"
             " FROM editions e JOIN works w ON w.id = e.work_id WHERE e.id = %s",
@@ -487,20 +516,23 @@ class Database:
         return EditionMetadata.model_validate(row) if row else None
 
     def update_edition_metadata(
-        self, edition_id: UUID, changes: dict[str, str | int | None]
+        self, edition_id: UUID, changes: dict[str, Any]
     ) -> EditionMetadata | None:
         """Change what is known of an edition: `changes` has some of `author`,
-        `title`, `place` and `year` with their new values (None clears one); the
-        others are left as they are. Returns the metadata as it is now, or None if
-        there is no such edition.
+        `title` (of the work), and `place`, `year`, `contains_text`,
+        `flagged_content`, `flagged_reason`, `work_type`, `is_translation`,
+        `original_language`, `original_title` and `translator` (of the edition) with
+        their new values (None clears one, if it can be cleared); the others are left
+        as they are. Returns the metadata as it is now, or None if there is no such
+        edition.
 
-        `place` and `year` are changed in the edition. `author` and `title` are
+        All but `author` and `title` are changed in the edition. Those two are
         changed in its work, in place: the other editions of the work have the
         change too. A work is one per author and title (case does not matter), so
         if another work has the new author and title already nothing is changed
         and WorkExists is raised.
         """
-        unknown = set(changes) - {"author", "title", "place", "year"}
+        unknown = set(changes) - set(WORK_COLUMNS) - set(EDITION_COLUMNS)
         if unknown:
             raise ValueError(f"Cannot change {', '.join(sorted(unknown))}")
         try:
@@ -511,7 +543,7 @@ class Database:
                 ).fetchone()
                 if row is None:
                     return None
-                for column in ("author", "title"):
+                for column in WORK_COLUMNS:
                     if column in changes:
                         self.conn.execute(
                             sql.SQL("UPDATE works SET {} = %s WHERE id = %s").format(
@@ -519,7 +551,7 @@ class Database:
                             ),
                             (changes[column], row["work_id"]),
                         )
-                for column in ("place", "year"):
+                for column in EDITION_COLUMNS:
                     if column in changes:
                         self.conn.execute(
                             sql.SQL("UPDATE editions SET {} = %s WHERE id = %s").format(

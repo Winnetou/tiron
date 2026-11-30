@@ -1872,6 +1872,28 @@ each spelling (a bad one is a `ValueError` and nothing is stored), stores repeat
 the ones that are there once, and returns how many it added.
 In a database whose schema is made by hand (production) create that index too.
 
+### More about an edition (the details)
+
+Besides place, year and pages an edition has eight more columns, in `editions` and in
+`EditionDetails` (`ontology.py`), which `Edition` and `EditionMetadata` have:
+`contains_text` (default true), `flagged_content` (false), `flagged_reason` (null, or a
+`FlaggedReason`), `work_type` (a `LiteratureType`, default `OTHER`), `is_translation`
+(false), `original_language` (null, or a `TranslationLanguage`: its value is an ISO 639-3 code
+like `deu`, and the column checks it is three lower-case letters),
+`original_title` and `translator` (null, or text). The enumerations are in
+`app/persistence/enums.py`, and the database types `literature_type` and
+`flagged_reason` have the same values (a test compares them). `GET` and `PATCH` of
+`/editions/{id}/metadata` read and change them; the four that cannot be unknown are
+refused as `null`.
+
+The columns are added by `ALTER TABLE editions ADD COLUMN IF NOT EXISTS` in
+`schema.py`, so the same SQL makes a new database and brings an old one up to date.
+`ensure_schema` runs it only when a table is missing, so a database that has all the
+tables needs it **by hand**: in production (with the types, in a transaction, as the
+owner of the table; give the `tiron` user the grants again if they are by column), and
+in a development database that is older (`docker compose exec -T db sh -c 'psql -U
+"$POSTGRES_USER" -d "$POSTGRES_DB"' < file.sql`).
+
 ### The schema of the database
 
 The SQL of the schema is in `app/persistence/schema.py` (`SCHEMA`, and `TABLES`, the

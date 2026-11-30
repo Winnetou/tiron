@@ -5,6 +5,8 @@ from uuid import UUID, uuid4
 
 from pydantic import AfterValidator, BaseModel, Field, RootModel, field_validator
 
+from app.persistence.enums import FlaggedReason, LiteratureType, TranslationLanguage
+
 
 class Work(BaseModel):
     id: UUID = Field(default_factory=uuid4)
@@ -12,7 +14,23 @@ class Work(BaseModel):
     title: str | None = None
 
 
-class Edition(BaseModel):
+class EditionDetails(BaseModel):
+    """What is known of an edition besides where and when it was printed (the
+    columns of `editions` that a person fills in, see `EditionMetadataUpdate`)."""
+
+    contains_text: bool = True
+    flagged_content: bool = False
+    # why the content is flagged: only means something when it is
+    flagged_reason: FlaggedReason | None = None
+    work_type: LiteratureType = LiteratureType.OTHER
+    is_translation: bool = False
+    # the language it was translated from (its value is an ISO 639-3 code)
+    original_language: TranslationLanguage | None = None
+    original_title: str | None = None
+    translator: str | None = None
+
+
+class Edition(EditionDetails):
     id: UUID = Field(default_factory=uuid4)
     work_id: UUID
     place: str | None = None
@@ -34,11 +52,12 @@ class ExternalEdition(BaseModel):
     year: int = Field(ge=1500, le=2030)
 
 
-class EditionMetadata(BaseModel):
+class EditionMetadata(EditionDetails):
     """What is known of an edition: the `author` and `title` belong to its work
     (`work_id`; `work_editions` is how many editions the work has, this one
     included), the `place`, `year` and `page_count` to the edition. Each is None if
-    it is not known (the metadata fetched from Polona is not always complete)."""
+    it is not known (the metadata fetched from Polona is not always complete). The
+    rest is in `EditionDetails`: those of them that cannot be unknown have a default."""
 
     id: UUID
     work_id: UUID
