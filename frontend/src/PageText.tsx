@@ -18,7 +18,7 @@ import {
 import CogIcon from './CogIcon'
 import { useFitFontSize } from './fitFont'
 import { caretAt, caretInText, selectionInText } from './selection'
-import { buildSegments, type Segment, type Word } from './segments'
+import { buildSegments, type Segment, type Stretch, type Word } from './segments'
 import type { TextSelection } from './sections'
 
 const NOT_NER = 'Not NER'
@@ -684,6 +684,12 @@ interface Props {
    * it are marked, and the first of them is scrolled into view.
    */
   highlight?: { start: number; end: number } | null
+  /**
+   * The notes in the margin of the page (code point offsets): they are not part of
+   * the body of the page, so they are shown at the side, in a box of their own,
+   * where they stand in the text. Nothing in the text itself changes.
+   */
+  margins?: Stretch[]
 }
 
 /**
@@ -712,6 +718,7 @@ export default function PageText({
   onJoinLines,
   emptyPage,
   highlight,
+  margins,
 }: Props) {
   const wrap = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLPreElement>(null)
@@ -913,7 +920,7 @@ export default function PageText({
   const shown = (entities ?? []).filter(
     (entity) => decisions[entityKey(entity)]?.kind !== 'rejected',
   )
-  const segments = buildSegments(text, words ?? [], shown)
+  const segments = buildSegments(text, words ?? [], shown, margins ?? [])
 
   // The editor takes the place of the first segment of the word; the others
   // (a word that an entity cuts in two) are left out meanwhile.
@@ -1049,6 +1056,21 @@ export default function PageText({
   const items: ReactNode[] = []
   for (let i = 0; i < segments.length; ) {
     const { entity } = segments[i]
+    if (!entity && segments[i].margin) {
+      // a note in the margin: its stretches go in one box, which is set at the side
+      const first = i
+      const note: ReactNode[] = []
+      while (i < segments.length && segments[i].margin && !segments[i].entity) {
+        note.push(render(segments[i], i))
+        i++
+      }
+      items.push(
+        <span key={`m${first}`} className="margin-note" data-label="Margin note">
+          {note}
+        </span>,
+      )
+      continue
+    }
     if (!entity) {
       items.push(render(segments[i], i))
       i++

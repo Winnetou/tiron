@@ -1,4 +1,4 @@
-import { fitRanges, type Entity } from './entities'
+import { codePointStarts, fitRanges, type Entity } from './entities'
 
 /** A word of a text, as the backend's spell check reports it. */
 export interface Word {
@@ -14,11 +14,19 @@ export interface Word {
   correct: boolean
 }
 
+/** A stretch of the text by code point offsets (as the backend counts), such as a note in the margin. */
+export interface Stretch {
+  start: number
+  end: number
+}
+
 /** A stretch of the text, with the word and the entity it is part of, if any. */
 export interface Segment {
   text: string
   word?: Word
   entity?: Entity
+  /** True if the stretch is in a note in the margin (not the body of the page). */
+  margin?: true
 }
 
 /**
@@ -27,16 +35,31 @@ export interface Segment {
  * entity starts or ends in the middle of), so the cuts are made at the edges of
  * both, and a word may end up in more than one segment. Putting the segments
  * together gives the text again.
+ *
+ * The `margins` (the notes in the margin of the page) cut the text too, and the
+ * segments in them are `margin`. One that lies outside the text, or overlaps the one
+ * before it, is skipped.
  */
 export function buildSegments(
   text: string,
   words: Word[],
   entities: Entity[],
+  margins: Stretch[] = [],
 ): Segment[] {
   const wordRanges = fitRanges(text, words)
   const entityRanges = fitRanges(text, entities)
+  const starts = codePointStarts(text)
+  const marginRanges: { from: number; to: number }[] = []
+  for (const { start, end } of [...margins].sort((a, b) => a.start - b.start)) {
+    const from = starts[start]
+    const to = starts[end]
+    const last = marginRanges[marginRanges.length - 1]
+    if (from === undefined || to === undefined || to <= from) continue
+    if (last && from < last.to) continue
+    marginRanges.push({ from, to })
+  }
   const cuts = new Set([0, text.length])
-  for (const { from, to } of [...wordRanges, ...entityRanges]) {
+  for (const { from, to } of [...wordRanges, ...entityRanges, ...marginRanges]) {
     cuts.add(from)
     cuts.add(to)
   }
@@ -57,6 +80,9 @@ export function buildSegments(
       text: text.slice(from, to),
       word: word && word.from <= from ? word.item : undefined,
       entity: entity && entity.from <= from ? entity.item : undefined,
+      ...(marginRanges.some((range) => range.from <= from && from < range.to)
+        ? { margin: true as const }
+        : {}),
     })
   }
   return segments

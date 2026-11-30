@@ -18,7 +18,7 @@ export interface TextPart {
  * (which counts UTF-16 code units, so it differs after characters like emoji).
  * One entry more than there are code points: the end of the text.
  */
-function codePointStarts(text: string): number[] {
+export function codePointStarts(text: string): number[] {
   const starts: number[] = []
   let unit = 0
   for (const codePoint of text) {
