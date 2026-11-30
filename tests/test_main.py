@@ -502,8 +502,8 @@ class TestSearchEditions:
             {"id": uuid4(), "author": "Prus", "title": f"Lalka {n}"} for n in range(3)
         ]
 
-        def search_collection(author=None, title=None):
-            asked.append((author, title))
+        def search_collection(author=None, title=None, year_from=None, year_to=None):
+            asked.append((author, title, year_from, year_to))
             return paginate(items)
 
         monkeypatch.setattr(db, "search_collection", search_collection)
@@ -514,7 +514,7 @@ class TestSearchEditions:
 
         client.get("/editions/search", params={"author": "Prus", "title": "Lal"})
 
-        assert asked == [("Prus", "Lal")]
+        assert asked == [("Prus", "Lal", None, None)]
 
     def test_the_author_alone_or_the_title_alone(self, search):
         asked, _ = search
@@ -522,7 +522,7 @@ class TestSearchEditions:
         client.get("/editions/search", params={"author": "Prus"})
         client.get("/editions/search", params={"title": "Lalka"})
 
-        assert asked == [("Prus", None), (None, "Lalka")]
+        assert asked == [("Prus", None, None, None), (None, "Lalka", None, None)]
 
     def test_answers_in_the_form_of_the_list(self, search):
         _, items = search
@@ -549,13 +549,13 @@ class TestSearchEditions:
         "params",
         [{}, {"author": ""}, {"author": "  ", "title": ""}, {"title": " \t"}],
     )
-    def test_422_without_an_author_or_a_title(self, search, params):
+    def test_422_without_an_author_a_title_or_a_year(self, search, params):
         asked, _ = search
 
         response = client.get("/editions/search", params=params)
 
         assert response.status_code == 422
-        assert response.json()["detail"] == "Give an author or a title"
+        assert response.json()["detail"] == "Give an author, a title or a year"
         assert asked == []
 
     def test_a_blank_one_does_not_matter_if_the_other_is_given(self, search):
@@ -566,7 +566,82 @@ class TestSearchEditions:
         )
 
         assert response.status_code == 200
-        assert asked == [(" ", "Lalka")]
+        assert asked == [(" ", "Lalka", None, None)]
+
+    def test_asks_for_the_years(self, search):
+        asked, _ = search
+
+        client.get("/editions/search", params={"year_from": 1850, "year_to": 1900})
+        client.get("/editions/search", params={"year_from": 1850})
+        client.get("/editions/search", params={"year_to": 1900})
+        client.get(
+            "/editions/search",
+            params={"author": "Prus", "year_from": 1890, "year_to": 1890},
+        )
+
+        assert asked == [
+            (None, None, 1850, 1900),
+            (None, None, 1850, None),
+            (None, None, None, 1900),
+            ("Prus", None, 1890, 1890),
+        ]
+
+    def test_the_years_alone_are_a_search(self, search):
+        assert (
+            client.get("/editions/search", params={"year_from": 1850}).status_code
+            == 200
+        )
+        assert (
+            client.get("/editions/search", params={"year_to": 1850}).status_code == 200
+        )
+
+    def test_a_blank_author_and_title_with_a_year_is_a_search_of_the_year(self, search):
+        asked, _ = search
+
+        response = client.get(
+            "/editions/search", params={"author": " ", "title": "", "year_from": 1850}
+        )
+
+        assert response.status_code == 200
+        assert asked == [(" ", "", 1850, None)]
+
+    @pytest.mark.parametrize(
+        "params",
+        [
+            {"year_from": 1499},
+            {"year_from": 2031},
+            {"year_to": 1499},
+            {"year_to": 2031},
+            {"year_from": "abc"},
+            {"year_to": "1.5"},
+        ],
+    )
+    def test_a_year_must_be_a_number_from_1500_to_2030(self, search, params):
+        asked, _ = search
+
+        assert client.get("/editions/search", params=params).status_code == 422
+        assert asked == []
+
+    def test_the_year_from_cannot_be_after_the_year_to(self, search):
+        asked, _ = search
+
+        response = client.get(
+            "/editions/search", params={"year_from": 1901, "year_to": 1900}
+        )
+
+        assert response.status_code == 422
+        assert response.json()["detail"] == "The year from is after the year to"
+        assert asked == []
+
+    def test_the_same_year_from_and_to_is_one_year(self, search):
+        asked, _ = search
+
+        response = client.get(
+            "/editions/search", params={"year_from": 1900, "year_to": 1900}
+        )
+
+        assert response.status_code == 200
+        assert asked == [(None, None, 1900, 1900)]
 
     def test_a_value_cannot_be_longer_than_200(self, search):
         assert (
@@ -576,7 +651,9 @@ class TestSearchEditions:
 
     def test_nothing_found_is_an_empty_list(self, monkeypatch):
         monkeypatch.setattr(
-            db, "search_collection", lambda author=None, title=None: paginate([])
+            db,
+            "search_collection",
+            lambda author=None, title=None, year_from=None, year_to=None: paginate([]),
         )
 
         response = client.get("/editions/search", params={"author": "Nobody"})

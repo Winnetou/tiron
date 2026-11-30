@@ -1079,9 +1079,11 @@ class TestSearchCollection:
         db.create_edition(Edition(work_id=outside.id, year=1890))
         set_page(PaginatedPage[CollectionEdition])
 
-        def search(author=None, title=None, page=1, size=10):
+        def search(
+            author=None, title=None, year_from=None, year_to=None, page=1, size=10
+        ):
             with set_params(Params(page=page, size=size)):
-                result = db.search_collection(author, title)
+                result = db.search_collection(author, title, year_from, year_to)
             return sorted((i.author, i.title) for i in result.items), result
 
         return search
@@ -1137,6 +1139,78 @@ class TestSearchCollection:
         items, result = found(author="Nobody")
 
         assert (items, result.total) == ([], 0)
+
+    @pytest.fixture
+    def years(self, db):
+        """Editions of the years 1850, 1880, 1890, 1900 and 1920 of "Prus", one of
+        a work without a year, and one of another author in 1890; returns the search."""
+        for title, year in [
+            ("A", 1850),
+            ("B", 1880),
+            ("C", 1890),
+            ("D", 1900),
+            ("E", 1920),
+            ("No year", None),
+        ]:
+            work = db.create_work(Work(author="Prus", title=title))
+            edition = db.create_edition(Edition(work_id=work.id, year=year))
+            db.conn.execute("INSERT INTO collection (id) VALUES (%s)", (edition.id,))
+        other = db.create_work(Work(author="Sienkiewicz", title="Potop"))
+        edition = db.create_edition(Edition(work_id=other.id, year=1890))
+        db.conn.execute("INSERT INTO collection (id) VALUES (%s)", (edition.id,))
+        set_page(PaginatedPage[CollectionEdition])
+
+        def search(**kwargs):
+            with set_params(Params(page=1, size=50)):
+                result = db.search_collection(**kwargs)
+            return sorted((i.author, i.title) for i in result.items)
+
+        return search
+
+    def test_from_a_year(self, years):
+        assert years(year_from=1890) == [
+            ("Prus", "C"),
+            ("Prus", "D"),
+            ("Prus", "E"),
+            ("Sienkiewicz", "Potop"),
+        ]
+
+    def test_to_a_year(self, years):
+        assert years(year_to=1880) == [("Prus", "A"), ("Prus", "B")]
+
+    def test_between_two_years_with_both_included(self, years):
+        assert years(year_from=1880, year_to=1900) == [
+            ("Prus", "B"),
+            ("Prus", "C"),
+            ("Prus", "D"),
+            ("Sienkiewicz", "Potop"),
+        ]
+
+    def test_one_year(self, years):
+        assert years(year_from=1890, year_to=1890) == [
+            ("Prus", "C"),
+            ("Sienkiewicz", "Potop"),
+        ]
+
+    def test_the_years_with_an_author_or_a_title(self, years):
+        assert years(author="prus", year_from=1890, year_to=1900) == [
+            ("Prus", "C"),
+            ("Prus", "D"),
+        ]
+        assert years(title="potop", year_to=1900) == [("Sienkiewicz", "Potop")]
+        assert years(title="potop", year_from=1900) == []
+
+    def test_an_edition_without_a_year_is_never_found(self, years):
+        # not with a year, and not without one: not by the author either
+        assert ("Prus", "No year") not in years(year_from=1500)
+        assert ("Prus", "No year") not in years(year_to=2030)
+        assert ("Prus", "No year") not in years(author="Prus")
+        assert ("Prus", "No year") not in years(title="year")
+        assert years(title="year") == []
+
+    def test_a_year_that_nothing_has_finds_nothing(self, years):
+        assert years(year_from=1921) == []
+        assert years(year_to=1849) == []
 
 
 def test_list_collection_has_the_author_and_title_of_the_work(db):

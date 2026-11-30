@@ -246,25 +246,43 @@ def list_editions() -> CollectionPage:
 def search_editions(
     author: str | None = Query(None, max_length=200),
     title: str | None = Query(None, max_length=200),
+    year_from: int | None = Query(None, ge=1500, le=2030),
+    year_to: int | None = Query(None, ge=1500, le=2030),
 ) -> CollectionPage:
-    """The editions of the collection whose work has the given author and/or title:
-    the search of the main page. Like the list, it needs no login.
+    """The editions of the collection whose work has the given author and/or title,
+    and that are from the given years: the search of the main page. Like the list,
+    it needs no login.
 
-    `?author=` and `?title=`, at least one of them (422 `Give an author or a title`
-    if both are missing or only blank; with both, both must match). Each is looked
-    for anywhere in the author or the title, without regard to case, so `mick` finds
-    `Mickiewicz`; spaces at its ends are ignored, and `%` and `_` are ordinary
-    characters. Diacritics count: `Slowacki` does not find `Słowacki`. The response
+    `?author=`, `?title=`, `?year_from=` and `?year_to=`, at least one of them (422
+    `Give an author, a title or a year` if all are missing or the author and title
+    only blank; those that are given must all match). The author and the title are
+    each looked for anywhere in the author or the title, without regard to case, so
+    `mick` finds `Mickiewicz`; spaces at its ends are ignored, and `%` and `_` are
+    ordinary characters. Diacritics count: `Slowacki` does not find `Słowacki`.
+    `year_from` finds the editions of that year and later, `year_to` those of that
+    year and earlier (both, those between them, the years included); a year is a
+    number from 1500 to 2030, and `year_from` after `year_to` is a 422. Only the
+    editions whose year is known are ever found, with any search. The response
     is the same as that of `GET /editions` (`{"items": [{"id", "author", "title"}],
     "total", "page", "size", "pages"}`, `?page=` and `?size=` as there, in the order
     of the ids), so the client shows it in the same way. No edition found is an
     empty list, not an error.
     """
-    if not (author and author.strip()) and not (title and title.strip()):
+    if (
+        not (author and author.strip())
+        and not (title and title.strip())
+        and year_from is None
+        and year_to is None
+    ):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Give an author or a title"
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Give an author, a title or a year"
         )
-    return db.search_collection(author, title)
+    if year_from is not None and year_to is not None and year_from > year_to:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The year from is after the year to",
+        )
+    return db.search_collection(author, title, year_from, year_to)
 
 
 @app.get("/editions/{edition_id}/metadata", response_model=EditionMetadata)

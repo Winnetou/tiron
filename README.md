@@ -209,9 +209,13 @@ title is not known). An edition whose book is not known at all, neither author n
 title, is linked by its id. (This is done by the frontend, in
 `editionLabel.ts`; the endpoint gives the author and title as they are stored.)
 
-**Search.** `GET /editions/search?author=&title=` finds the editions of the collection
-whose work has that author and/or title: at least one of them (422 `Give an author or a
-title` if both are missing or blank); with both, both must match. Each is looked for
+**Search.** `GET /editions/search?author=&title=&year_from=&year_to=` finds the editions
+of the collection whose work has that author and/or title and that are from those years:
+at least one of the four (422 `Give an author, a title or a year` if all are missing, or
+the author and title blank); those that are given must all match. `year_from` is the first
+year and `year_to` the last, both included (a number from 1500 to 2030, and `year_from`
+after `year_to` is a 422). **Only editions with a known year are ever found**, with any
+search, the author alone too. The author and the title are each looked for
 anywhere in the author or the title, without regard to case (`mick` finds
 `Mickiewicz`; the spaces at its ends are ignored, `%` and `_` are ordinary characters),
 and at most 200 characters. **Diacritics count**: `Slowacki` does not find `Słowacki`
@@ -1238,15 +1242,17 @@ The main page (`/`) lists the editions of the collection as links, 100 on a page
 (`/?page=2`, ...). There is no field to type a uuid in.
 
 **The search.** A small round magnifying-glass button is in the top right corner of the
-list, above the title "Editions". It shows (and hides) a box with two round fields, with
-**Author** and **Title** as their placeholders (no labels besides them), and a round
-**Search** button, which has the yellowish effect of the other buttons when the pointer
-is over it, on a key, and when it is pressed. It is inactive while both fields are empty or
-blank and active as soon as one has something in it (Enter in a field searches too). The
+list, above the title "Editions". It shows (and hides) a box with four round fields, with
+**Author**, **Title**, **Year from** and **Year to** as their placeholders (no labels
+besides them; the two years are side by side), and a round **Search** button, which has
+the yellowish effect of the other buttons when the pointer is over it, on a key, and when
+it is pressed. It is inactive while all the fields are empty or blank and active as soon
+as one has something in it (Enter in a field searches too); with a year outside 1500 to
+2030, or the first after the last, it stays inactive and the box says why. The
 editions that are found take the place of the list, in the same form and with the same
 Previous and Next, under the line "N editions found." (or "No edition found."); **Clear
 search** (in the box, while there is a search) brings the whole list back. The search is
-in the address (`/?author=Prus&title=Lalka&page=2`), so a reload or a copied link shows
+in the address (`/?author=Prus&title=Lalka&year_from=1880&year_to=1900&page=2`), so a reload or a copied link shows
 the same results. While the search runs, or if it fails, the box stays on the page, to
 try again. See "The main page: the editions of the collection" for the endpoint.
  Each link goes to the

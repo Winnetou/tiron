@@ -253,7 +253,9 @@ def test_the_list_of_editions_needs_no_login(monkeypatch):
 
 def test_the_search_of_editions_needs_no_login(monkeypatch):
     monkeypatch.setattr(
-        db, "search_collection", lambda author=None, title=None: paginate([])
+        db,
+        "search_collection",
+        lambda author=None, title=None, year_from=None, year_to=None: paginate([]),
     )
 
     assert client.get("/editions/search", params={"author": "Prus"}).status_code == 200

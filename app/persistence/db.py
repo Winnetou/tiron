@@ -1284,16 +1284,23 @@ class Database:
         )
 
     def search_collection(
-        self, author: str | None = None, title: str | None = None
+        self,
+        author: str | None = None,
+        title: str | None = None,
+        year_from: int | None = None,
+        year_to: int | None = None,
     ) -> Any:
         """A page of the editions in the collection whose work has the given author
-        and/or title, in the order of their ids, in the same form as
-        `list_collection` (and paged the same way).
+        and/or title, and whose year is `year_from` or later and/or `year_to` or
+        earlier (both included), in the order of their ids, in the same form as
+        `list_collection` (and paged the same way). Only editions whose year is
+        known are found, with any search.
 
         What is given is looked for anywhere in the author or the title, without
         regard to case (`ILIKE`); with both, both must match. A value that is
         None or only blank is not searched for; with neither, nothing is
-        asked and every edition is found, so the caller is to refuse that. The
+        asked and every edition with a year is found, so the caller is to refuse
+        that. The
         `%` and `_` of the value are not wildcards, they are looked for as they
         are. An edition that is not stored, or whose work has no author (or no
         title), never matches a search for it."""
@@ -1308,7 +1315,15 @@ class Database:
                 )
                 conditions.append(f"{column} ILIKE %s ESCAPE '\\'")
                 values.append(f"%{escaped}%")
-        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        conditions.append("e.year IS NOT NULL")
+        for column, operator, year in (
+            ("e.year", ">=", year_from),
+            ("e.year", "<=", year_to),
+        ):
+            if year is not None:
+                conditions.append(f"{column} {operator} %s")
+                values.append(year)
+        where = " WHERE " + " AND ".join(conditions)
         source = (
             " FROM collection c"
             " JOIN editions e ON e.id = c.id"
