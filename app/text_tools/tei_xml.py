@@ -1211,7 +1211,8 @@ def _merge_paragraphs(
 # The sections of a page that can be marked, by the name the API gives them: the
 # element they become and its attributes. A running header or footer and a
 # printed page number are forme work (<fw>) in TEI, and a note is a <note> (a
-# `note_group` is a <noteGrp>, which holds only notes).
+# `margin_note` is one with place="margin", and a `note_group` is a <noteGrp>, which
+# holds only notes).
 SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
     "header": ("fw", {"type": "header"}),
     "footer": ("fw", {"type": "footer"}),
@@ -1219,6 +1220,8 @@ SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
     "toc": ("div", {"type": "toc"}),
     "note_group": ("noteGrp", {}),
     "note": ("note", {}),
+    # a note in the margin of the page: it is not part of the body of the page's text
+    "margin_note": ("note", {"place": "margin"}),
     # a quotation in another language: the language is given with it (`lang`)
     "quote": ("quote", {}),
 }
@@ -1547,8 +1550,10 @@ def mark_section(
     `page_number` become <fw type="header">, <fw type="footer"> and
     <fw type="pageNum"> around the text, `toc` (the table of contents) becomes
     <div type="toc">, a `note` becomes <note> (with `n="..."` if `n` is given,
-    the number of the note), and a `note_group` becomes <noteGrp> around notes
-    that are already marked (TEI lets it hold nothing else), and a `quote` becomes
+    the number of the note), a `margin_note` becomes <note place="margin"> (a note
+    in the margin of the page, not part of its body), and a `note_group` becomes
+    <noteGrp> around notes that are already marked (TEI lets it hold nothing else),
+    and a `quote` becomes
     <quote xml:lang="..."> around the text, a quotation in another language (the
     code of the language, one of LANGUAGES, is `lang`, and is needed for a quote
     and only for it). `start` and `end`

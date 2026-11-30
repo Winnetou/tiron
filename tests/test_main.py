@@ -3056,6 +3056,29 @@ class TestMarkPageSection:
         assert response.status_code == 422
         db.update_page.assert_not_called()
 
+    def test_a_margin_note(self, stored):
+        response = self.post(stored, self.body("I. Alfa", "margin_note"))
+
+        assert response.status_code == 200
+        assert (
+            '<note place="margin">I. Alfa</note>'
+            in stored["page"].xml_content_corrected
+        )
+        assert tei_xml_to_text(stored["page"].xml_content_corrected) == self.TEXT
+
+    def test_a_number_or_a_language_for_a_margin_note_is_refused(self, stored):
+        assert (
+            self.post(stored, self.body("I. Alfa", "margin_note", n="1")).status_code
+            == 422
+        )
+        assert (
+            self.post(
+                stored, self.body("I. Alfa", "margin_note", lang="la")
+            ).status_code
+            == 422
+        )
+        db.update_page.assert_not_called()
+
     def test_a_quotation_in_another_language(self, stored):
         response = self.post(stored, self.body("cle przekazał", "quote", lang="la"))
 

@@ -214,7 +214,14 @@ LANGUAGES: dict[str, str] = {
 
 # The sections of a page that can be marked, as the API calls them.
 SectionKind = Literal[
-    "header", "footer", "page_number", "toc", "note_group", "note", "quote"
+    "header",
+    "footer",
+    "page_number",
+    "toc",
+    "note_group",
+    "note",
+    "margin_note",
+    "quote",
 ]
 
 

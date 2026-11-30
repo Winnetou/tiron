@@ -883,6 +883,7 @@ if it is not what is at those offsets the page has changed, and the answer is
 | `page_number` | `<fw type="pageNum">…</fw>`         | the printed page number         |
 | `toc`         | `<div type="toc"><p>…</p></div>`    | the table of contents           |
 | `note`        | `<note>…</note>`, `<note n="1">…</note>` | one note (a footnote, say) |
+| `margin_note` | `<note place="margin">…</note>`     | a note in the margin, not part of the page's body (no `n`) |
 | `note_group`  | `<noteGrp><note>…</note>…</noteGrp>` | a group of notes               |
 | `quote`       | `<quote xml:lang="la">…</quote>`    | a quotation in another language |
 
@@ -1721,7 +1722,8 @@ again to go back to the text), and the Text, XML and named entity recognition
 buttons also leave it. In this view, **select some text with the mouse** (or
 Shift and the arrows) and a small dialog appears right next to the end of the
 selection, with a **dropdown** of the sections (Page header, Page footer, Page
-number, Table of contents, Note group, Note) and a **Confirm** button. For a
+number, Table of contents, Note group, Note, Margin note, Quote in another language) and a
+**Confirm** button. For a
 Note, a small field for its **number** (optional) appears next to the dropdown;
 Enter in it confirms. Nothing is chosen at first,
 and Confirm waits until a section is. Escape, or a click that clears the

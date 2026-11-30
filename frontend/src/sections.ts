@@ -6,6 +6,7 @@ export type SectionKind =
   | 'toc'
   | 'note_group'
   | 'note'
+  | 'margin_note'
   | 'quote'
 
 export interface SectionOption {
@@ -18,8 +19,9 @@ export interface SectionOption {
  * What the dropdown offers, in order. The backend turns each into its TEI
  * element: a running header, a footer and the printed page number into
  * `<fw type="...">`, the table of contents into `<div type="toc">`, a note
- * into `<note>` (with its number as `n`, if given) and a group of notes that are
- * marked already into `<noteGrp>`.
+ * into `<note>` (with its number as `n`, if given), a note in the margin of the page
+ * (which is not part of the page's body) into `<note place="margin">`, and a group of
+ * notes that are marked already into `<noteGrp>`.
  */
 export const SECTIONS: SectionOption[] = [
   { kind: 'header', label: 'Page header' },
@@ -28,6 +30,7 @@ export const SECTIONS: SectionOption[] = [
   { kind: 'toc', label: 'Table of contents' },
   { kind: 'note_group', label: 'Note group' },
   { kind: 'note', label: 'Note' },
+  { kind: 'margin_note', label: 'Margin note' },
   { kind: 'quote', label: 'Quote in another language' },
 ]
 

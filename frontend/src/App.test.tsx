@@ -2722,6 +2722,7 @@ describe('structure view', () => {
         'Table of contents',
         'Note group',
         'Note',
+        'Margin note',
         'Quote in another language',
       ])
       expect(confirmButton()).toBeInTheDocument()
@@ -2875,6 +2876,7 @@ describe('structure view', () => {
       ['Table of contents', 'toc'],
       ['Note group', 'note_group'],
       ['Note', 'note'],
+      ['Margin note', 'margin_note'],
     ])('sends %s to the backend as %s', async (label, section) => {
       await openStructure()
 
@@ -2888,6 +2890,36 @@ describe('structure view', () => {
         end: 10,
         text: '84 KATEDRA',
         section,
+      })
+    })
+
+    describe('a margin note', () => {
+      it('is offered after Note, and has no number or language to give', async () => {
+        await openStructure()
+        select('I. Alfa')
+
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+
+        expect(screen.queryByRole('textbox', { name: 'Note number' })).toBeNull()
+        expect(screen.queryByRole('combobox', { name: 'Language' })).toBeNull()
+        expect(confirmButton()).toBeEnabled()
+      })
+
+      it('is sent as margin_note, alone, and the page says it is marked', async () => {
+        await openStructure()
+        select('I. Alfa')
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+
+        await userEvent.click(confirmButton())
+
+        await waitFor(() => expect(sectionCalls()).toHaveLength(1))
+        expect(sectionCalls()[0].body).toEqual({
+          start: TEXT.indexOf('I. Alfa'),
+          end: TEXT.indexOf('I. Alfa') + 7,
+          text: 'I. Alfa',
+          section: 'margin_note',
+        })
+        expect(await screen.findByRole('status')).toHaveTextContent('Marked as margin note.')
       })
     })
 
@@ -2972,6 +3004,9 @@ describe('structure view', () => {
 
         await userEvent.selectOptions(dropdown(), 'Note group')
         expect(noteNumber()).toBeNull()
+
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+        expect(noteNumber()).toBeNull() // a margin note takes no number
       })
 
       it('is sent as n with the note', async () => {
