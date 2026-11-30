@@ -605,6 +605,14 @@ const METADATA: EditionMetadata = {
   place: null,
   year: 1890,
   page_count: null,
+  contains_text: true,
+  flagged_content: false,
+  flagged_reason: null,
+  work_type: 'OTHER',
+  is_translation: false,
+  original_language: null,
+  original_title: null,
+  translator: null,
 }
 
 /** The ids of the editions on a page of the list: 100 on a page, the first is UUID. */
@@ -929,36 +937,65 @@ describe('the main page', () => {
     openMainPage()
     await screen.findByRole('navigation', { name: 'Editions' })
 
-    expect(screen.getByRole('button', { name: 'Next' }).parentElement).toHaveClass(
+    expect(screen.getAllByRole('button', { name: 'Next' })[0].parentElement).toHaveClass(
       'review-styled',
     )
+  })
+
+  it('has Previous and Next above the list and below it, the same', async () => {
+    openMainPage()
+    await screen.findByRole('navigation', { name: 'Editions' })
+
+    const [top, bottom] = [...document.querySelectorAll('.editions-pages')]
+    const list = document.querySelector('.editions ul')!
+
+    expect(document.querySelectorAll('.editions-pages')).toHaveLength(2)
+    expect(top.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(list.compareDocumentPosition(bottom)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(top.textContent).toBe(bottom.textContent)
+    expect(within(top as HTMLElement).getByRole('button', { name: 'Previous' })).toBeDisabled()
+    expect(within(bottom as HTMLElement).getByRole('button', { name: 'Previous' })).toBeDisabled()
+  })
+
+  it('moves to the next page with the buttons above the list, and below it', async () => {
+    openMainPage()
+    await screen.findByRole('navigation', { name: 'Editions' })
+    const bar = (i: number) => within(document.querySelectorAll('.editions-pages')[i] as HTMLElement)
+
+    await userEvent.click(bar(0).getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(screen.getAllByText('Page 2 of 3')).toHaveLength(2))
+    await userEvent.click(bar(1).getByRole('button', { name: 'Next' }))
+
+    await waitFor(() => expect(screen.getAllByText('Page 3 of 3')).toHaveLength(2))
+    expect(bar(0).getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(bar(1).getByRole('button', { name: 'Next' })).toBeDisabled()
   })
 
   it('moves between the pages of the list', async () => {
     openMainPage()
     await screen.findByRole('navigation', { name: 'Editions' })
-    expect(screen.getByText('Page 1 of 3')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+    expect(screen.getAllByText('Page 1 of 3')[0]).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Previous' })[0]).toBeDisabled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Next' })[0])
 
-    await waitFor(() => expect(screen.getByText('Page 2 of 3')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Page 2 of 3')[0]).toBeInTheDocument())
     expect(links().map((a) => a.textContent)).toEqual(editionIds(2))
     expect(window.location.search).toBe('?page=2')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Previous' })[0])
 
-    await waitFor(() => expect(screen.getByText('Page 1 of 3')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Page 1 of 3')[0]).toBeInTheDocument())
     expect(window.location.search).toBe('')
   })
 
   it('opens on the page that the address names', async () => {
     openMainPage({}, '?page=3')
 
-    await screen.findByText('Page 3 of 3')
+    await screen.findAllByText('Page 3 of 3')
     expect(calledUrls()).toEqual(['GET /editions?page=3'])
     expect(links()).toHaveLength(50)
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: 'Next' })[0]).toBeDisabled()
   })
 
   it('shows the backend error', async () => {
@@ -1119,7 +1156,7 @@ describe('searching the editions on the main page', () => {
     expect(links().map((a) => a.textContent)).toEqual(['Prus B.; Lalka', 'Prus B.; Faraon'])
     expect(links()[0]).toHaveAttribute('href', `/editions/${first}/pages/0`)
     expect(screen.getByRole('heading', { name: 'Editions' })).toBeInTheDocument()
-    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument()
+    expect(screen.getAllByText('Page 1 of 1')[0]).toBeInTheDocument()
     expect(screen.getByText('2 editions found.')).toBeInTheDocument()
   })
 
@@ -1203,11 +1240,11 @@ describe('searching the editions on the main page', () => {
     await userEvent.click(toggle())
     await userEvent.type(author(), 'Prus')
     await userEvent.click(searchButton())
-    await screen.findByText('Page 1 of 2')
+    await screen.findAllByText('Page 1 of 2')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    await userEvent.click(screen.getAllByRole('button', { name: 'Next' })[0])
 
-    await screen.findByText('Page 2 of 2')
+    await screen.findAllByText('Page 2 of 2')
     expect(searchCalls().map((c) => c.url)).toEqual([
       '/editions/search?author=Prus&page=1',
       '/editions/search?author=Prus&page=2',
@@ -9521,6 +9558,325 @@ describe('editing the metadata of the edition', () => {
     expect(patch.body).toEqual({ title: null, place: 'Warszawa' })
     expect(field('Place')).toHaveValue('Warszawa')
     expect(saveButton()).toBeDisabled() // nothing changed since
+  })
+
+  describe('the content and the translation', () => {
+    const check = (name: string) => screen.getByRole('checkbox', { name })
+    const flagged = () => check('Flagged content')
+    const translation = () => check('Is a translation')
+    const reason = () => screen.getByLabelText(/^Reason/)
+    const workType = () => screen.getByLabelText(/^Type of work/)
+    const language = () => screen.getByLabelText(/^Original language/)
+    const originalTitle = () => screen.getByLabelText(/^Original title/)
+    const translator = () => screen.getByLabelText(/^Translator/)
+    const loaded = async (metadata: Partial<EditionMetadata> = {}) => {
+      await open({ metadata: { ...METADATA, ...metadata } })
+      await waitFor(() => expect(field('Title')).toHaveValue('Lalka'))
+    }
+
+    it('shows what is known: the defaults when nothing was said', async () => {
+      await loaded()
+
+      expect(check('Contains text')).toBeChecked()
+      expect(flagged()).not.toBeChecked()
+      expect(translation()).not.toBeChecked()
+      expect(workType()).toHaveValue('OTHER')
+      expect(reason()).toHaveValue('')
+      expect(language()).toHaveValue('')
+    })
+
+    const section = (name: string) => screen.getByRole('group', { name })
+    const toggle = (label: string) => screen.getByRole('button', { name: label })
+
+    it('has the flagged content and its reason in a section of their own, Content flags', async () => {
+      await loaded()
+
+      const flags = within(section('Content flags'))
+      const content = within(section('Content'))
+
+      expect(flags.getByRole('checkbox', { name: 'Flagged content' })).toBeInTheDocument()
+      expect(flags.getByLabelText(/^Reason/)).toBeInTheDocument()
+      expect(content.queryByRole('checkbox', { name: 'Flagged content' })).toBeNull()
+      expect(content.queryByLabelText(/^Reason/)).toBeNull()
+      expect(content.getByRole('checkbox', { name: 'Contains text' })).toBeInTheDocument()
+    })
+
+    it('collapses Content flags while Flagged content is not ticked, and opens it when it is', async () => {
+      await loaded()
+      expect(toggle('Show content flags')).toHaveAttribute('aria-expanded', 'false')
+      expect(reason()).not.toBeVisible()
+      expect(flagged()).toBeVisible() // the box stays in view
+
+      await userEvent.click(flagged())
+
+      expect(toggle('Hide content flags')).toHaveAttribute('aria-expanded', 'true')
+      expect(reason()).toBeVisible()
+
+      await userEvent.click(flagged())
+
+      expect(reason()).not.toBeVisible()
+    })
+
+    it('opens Content flags at once when the content is flagged already', async () => {
+      await loaded({ flagged_content: true, flagged_reason: 'VIOLENCE' })
+
+      expect(toggle('Hide content flags')).toHaveAttribute('aria-expanded', 'true')
+      expect(reason()).toBeVisible()
+      expect(reason()).toHaveValue('VIOLENCE')
+    })
+
+    it('lets the user open and close Content flags with its button as well', async () => {
+      await loaded()
+
+      await userEvent.click(toggle('Show content flags'))
+      expect(reason()).toBeVisible()
+      expect(flagged()).not.toBeChecked() // only shown, not ticked
+      expect(reason()).toBeDisabled()
+
+      await userEvent.click(toggle('Hide content flags'))
+      expect(reason()).not.toBeVisible()
+    })
+
+    it('collapses Translation while Is a translation is not ticked, and opens it when it is', async () => {
+      await loaded()
+      expect(toggle('Show translation')).toHaveAttribute('aria-expanded', 'false')
+      expect(language()).not.toBeVisible()
+      expect(translator()).not.toBeVisible()
+      expect(translation()).toBeVisible()
+
+      await userEvent.click(translation())
+
+      expect(toggle('Hide translation')).toHaveAttribute('aria-expanded', 'true')
+      expect(language()).toBeVisible()
+      expect(originalTitle()).toBeVisible()
+      expect(translator()).toBeVisible()
+
+      await userEvent.click(translation())
+
+      expect(language()).not.toBeVisible()
+    })
+
+    it('opens Translation at once for a translation, and keeps what is typed in it when it is closed', async () => {
+      await loaded({
+        is_translation: true,
+        original_language: 'deu',
+        original_title: 'Die Räuber',
+        translator: 'Jan Kowalski',
+      })
+      expect(translator()).toBeVisible()
+
+      await userEvent.click(toggle('Hide translation'))
+      expect(translator()).not.toBeVisible()
+      await userEvent.click(toggle('Show translation'))
+
+      expect(translator()).toHaveValue('Jan Kowalski')
+      expect(translation()).toBeChecked()
+    })
+
+    it('says Saved and then closes the panel by itself, without Close', async () => {
+      await loaded()
+      await userEvent.click(check('Contains text'))
+
+      await userEvent.click(saveButton())
+
+      expect(await screen.findByText('✓ Saved')).toBeInTheDocument()
+      expect(panel()).not.toBeNull() // shown first
+      await waitFor(() => expect(panel()).toBeNull(), { timeout: 3000 })
+    })
+
+    it('does not close when something is changed after Saved', async () => {
+      await loaded()
+      await userEvent.click(check('Contains text'))
+      await userEvent.click(saveButton())
+      await screen.findByText('✓ Saved')
+
+      await userEvent.click(check('Contains text'))
+
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      expect(panel()).not.toBeNull()
+      expect(screen.queryByText('✓ Saved')).toBeNull()
+    })
+
+    it('stays open when the save is refused', async () => {
+      await open({ patchMetadata: () => new Error('No') })
+      await waitFor(() => expect(field('Title')).toHaveValue('Lalka'))
+      await userEvent.click(check('Contains text'))
+
+      await userEvent.click(saveButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('No')
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      expect(panel()).not.toBeNull()
+    })
+
+    it('has the types of work, all of them and no empty one', async () => {
+      await loaded()
+
+      const options = within(workType()).getAllByRole('option')
+
+      expect(options).toHaveLength(29)
+      expect(options[0]).toHaveTextContent('Novel')
+      expect(options[2]).toHaveTextContent('Short story')
+      expect(options[options.length - 1]).toHaveTextContent('Other')
+      expect(options.map((o) => (o as HTMLOptionElement).value)).not.toContain('')
+    })
+
+    it('keeps the reason inactive until the content is flagged', async () => {
+      await loaded()
+      expect(reason()).toBeDisabled()
+
+      await userEvent.click(flagged())
+
+      expect(reason()).toBeEnabled()
+      expect(reason()).toBeRequired()
+      expect(within(reason()).getAllByRole('option')).toHaveLength(6) // and none
+      expect(screen.getByText('Required: reason.')).toBeInTheDocument()
+      expect(saveButton()).toBeDisabled() // flagged, and no reason
+
+      await userEvent.selectOptions(reason(), 'VIOLENCE')
+
+      expect(screen.queryByText(/^Required:/)).toBeNull()
+      expect(saveButton()).toBeEnabled()
+    })
+
+    it('saves the flag with its reason, and a flag taken away clears the reason', async () => {
+      await loaded()
+      await userEvent.click(flagged())
+      await userEvent.selectOptions(reason(), 'RACIST')
+      await userEvent.click(saveButton())
+      await screen.findByText('✓ Saved')
+      expect(metadataCalls().find((c) => c.method === 'PATCH')!.body).toEqual({
+        flagged_content: true,
+        flagged_reason: 'RACIST',
+      })
+
+      await userEvent.click(flagged())
+      expect(reason()).toBeDisabled()
+      expect(reason()).toHaveValue('')
+      await userEvent.click(saveButton())
+
+      await waitFor(() => expect(metadataCalls().filter((c) => c.method === 'PATCH')).toHaveLength(2))
+      expect(metadataCalls().filter((c) => c.method === 'PATCH')[1].body).toEqual({
+        flagged_content: false,
+        flagged_reason: null,
+      })
+    })
+
+    it('has the original language as a list: the living languages, then the dead ones', async () => {
+      await loaded({ is_translation: true })
+
+      const groups = within(language()).getAllByRole('group')
+      const names = (group: HTMLElement) =>
+        within(group)
+          .getAllByRole('option')
+          .map((o) => o.textContent)
+
+      expect(within(language()).getAllByRole('option')[0]).toHaveTextContent('—')
+      expect(groups.map((g) => g.getAttribute('label'))).toEqual([
+        'Languages',
+        'Dead and historical languages',
+      ])
+      expect(names(groups[0])).toHaveLength(30)
+      expect(names(groups[0]).slice(0, 3)).toEqual(['English', 'French', 'German'])
+      expect(names(groups[1])).toHaveLength(15)
+      expect(names(groups[1])[0]).toBe('Ancient Greek')
+      expect(names(groups[1])[14]).toBe('Classical Armenian')
+      expect(
+        within(language())
+          .getAllByRole('option')
+          .find((o) => o.textContent === 'Latin'),
+      ).toHaveValue('lat')
+    })
+
+    it('keeps the original language, title and translator inactive until it is a translation', async () => {
+      await loaded()
+      expect(language()).toBeDisabled()
+      expect(originalTitle()).toBeDisabled()
+      expect(translator()).toBeDisabled()
+
+      await userEvent.click(translation())
+
+      for (const input of [language(), originalTitle(), translator()]) {
+        expect(input).toBeEnabled()
+        expect(input).toBeRequired()
+      }
+      expect(
+        screen.getByText('Required: original language, original title, translator.'),
+      ).toBeInTheDocument()
+      expect(saveButton()).toBeDisabled()
+    })
+
+    it('needs all three for a translation, and saves them', async () => {
+      await loaded()
+      await userEvent.click(translation())
+      await userEvent.selectOptions(language(), 'German')
+      await userEvent.type(originalTitle(), ' Die Räuber ')
+      expect(saveButton()).toBeDisabled() // no translator yet
+      expect(screen.getByText('Required: translator.')).toBeInTheDocument()
+
+      await userEvent.type(translator(), 'Jan Kowalski')
+      await userEvent.click(saveButton())
+
+      await screen.findByText('✓ Saved')
+      expect(metadataCalls().find((c) => c.method === 'PATCH')!.body).toEqual({
+        is_translation: true,
+        original_language: 'deu',
+        original_title: 'Die Räuber',
+        translator: 'Jan Kowalski',
+      })
+    })
+
+    it('shows a translation that is known, and clears the three when it is not one any more', async () => {
+      await loaded({
+        is_translation: true,
+        original_language: 'deu',
+        original_title: 'Die Räuber',
+        translator: 'Jan Kowalski',
+      })
+      expect(language()).toHaveValue('deu')
+      expect(translator()).toHaveValue('Jan Kowalski')
+      expect(saveButton()).toBeDisabled()
+
+      await userEvent.click(translation())
+
+      expect(language()).toBeDisabled()
+      expect(language()).toHaveValue('')
+      expect(originalTitle()).toHaveValue('')
+      await userEvent.click(saveButton())
+      await screen.findByText('✓ Saved')
+      expect(metadataCalls().find((c) => c.method === 'PATCH')!.body).toEqual({
+        is_translation: false,
+        original_language: null,
+        original_title: null,
+        translator: null,
+      })
+    })
+
+    it('saves the type of work and whether there is a text', async () => {
+      await loaded()
+
+      await userEvent.selectOptions(workType(), 'POETRY')
+      await userEvent.click(check('Contains text'))
+      await userEvent.click(saveButton())
+
+      await screen.findByText('✓ Saved')
+      expect(metadataCalls().find((c) => c.method === 'PATCH')!.body).toEqual({
+        work_type: 'POETRY',
+        contains_text: false,
+      })
+    })
+
+    it('shows the reason of the backend when it refuses the metadata', async () => {
+      await open({ patchMetadata: () => new Error('Translator is not known') })
+      await waitFor(() => expect(field('Title')).toHaveValue('Lalka'))
+      await userEvent.click(translation())
+      await userEvent.selectOptions(language(), 'Latin')
+      await userEvent.type(originalTitle(), 'T')
+      await userEvent.type(translator(), 'N')
+      await userEvent.click(saveButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Translator is not known')
+    })
   })
 
   it('picks the year from a list of 1500 to 2030, with none as the first choice', async () => {

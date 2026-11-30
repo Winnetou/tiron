@@ -270,15 +270,24 @@ def search_editions(
 @app.get("/editions/{edition_id}/metadata", response_model=EditionMetadata)
 def get_edition_metadata(edition_id: UUID) -> EditionMetadata:
     """What is known of a stored edition: `{"id": ..., "work_id": ..., "work_editions":
-    2, "author": ..., "title": ..., "place": ..., "year": ...,
-    "page_count": ...}`. The `author` and
-    `title` are those of the edition's work (`work_id`; `work_editions` is how many
-    editions the work has), the `place`, `year` and `page_count` those of the
-    edition (the pages are numbered from 0, so the last is `page_count - 1`;
-    `null` until all of them are fetched). `null` is
-    what is not known (the metadata that is fetched from Polona is not always
-    complete). It is shown in the panel where it is edited (`PATCH` of the same
-    address).
+    2, "author": ..., "title": ..., "place": ..., "year": ..., "page_count": ...,
+    "contains_text": true, "flagged_content": false, "flagged_reason": null,
+    "work_type": "OTHER", "is_translation": false, "original_language": null,
+    "original_title": null, "translator": null}`.
+
+    The `author` and `title` are those of the edition's work (`work_id`;
+    `work_editions` is how many editions the work has), the rest those of the
+    edition. The pages are numbered from 0, so the last is `page_count - 1`;
+    `page_count` is `null` until all of them are fetched. `work_type` is one of
+    `LiteratureType` (`NOVEL`, `POETRY`, `PLAY`, ... `OTHER`, see
+    `app/persistence/enums.py`) and `flagged_reason` one of `FlaggedReason`
+    (`RACIST`, `ANTISEMITIC`, `EXTREME_POLITICS`, `VIOLENCE`, `ADULT_CONTENT`) or
+    `null`. `original_language` is the ISO 639-3 code of a `TranslationLanguage`
+    (like `deu`).
+    `contains_text`, `flagged_content`, `work_type` and `is_translation` are never
+    `null`; any other `null` is what is not known (the metadata that is fetched from
+    Polona is not always complete). It is shown in the panel where it is edited
+    (`PATCH` of the same address).
 
     404 if the edition is not stored. Polona is not called.
     """
@@ -295,15 +304,21 @@ def update_edition_metadata(
     """Edit what is known of a stored edition, for when what was fetched from Polona
     is not complete.
 
-    The body has some of `author`, `title` (of the work), `place` and `year` (of the
-    edition), e.g. `{"author": "Prus, Bolesław", "year": 1890}`. A field that is not
-    in the body is left as it is; one that is `null` or only white space clears it.
-    The text is trimmed, and white space in it becomes one space; `year` is a
-    number from 1500 to 2030. Any other field is rejected, and so is a body without
-    any of the four.
+    The body has some of `author`, `title` (of the work), and `place`, `year`,
+    `contains_text`, `flagged_content`, `flagged_reason`, `work_type`,
+    `is_translation`, `original_language`, `original_title` and `translator` (of the
+    edition), e.g. `{"author": "Prus, Bolesław", "work_type": "NOVEL"}`. A field that
+    is not in the body is left as it is; one that is `null` or only white space
+    clears it, except `contains_text`, `flagged_content`, `work_type` and
+    `is_translation`, which are refused as `null`. The text is trimmed, and white
+    space in it becomes one space; `year` is a number from 1500 to 2030;
+    `work_type`, `flagged_reason` and `original_language` are a value of
+    `LiteratureType`, `FlaggedReason` and `TranslationLanguage` (see `GET`; the
+    language is its ISO 639-3 code, like `deu`). Any other field is rejected, and so
+    is a body without any field.
 
-    `place` and `year` are changed in the edition. `author` and `title` are changed
-    in the edition's work itself, so the other editions of the work have the change
+    All are changed in the edition, but `author` and `title`: they are changed in
+    the edition's work itself, so the other editions of the work have the change
     too (`work_editions` in the response says how many there are). The response is
     what is known now, the same as `GET`.
 
