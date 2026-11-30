@@ -110,24 +110,34 @@ export function getEditions(page: number = 1): Promise<EditionsPage> {
   return request<EditionsPage>(`/editions?page=${page}`)
 }
 
-/** What the editions are searched for: the author and/or the title (not both blank). */
+/**
+ * What the editions are searched for: the author, the title and the years, each of
+ * them optional, but not all blank. The years are the text of a number from 1500 to
+ * 2030: `year_from` is the first year, `year_to` the last (both are included), and
+ * only editions with a known year are found.
+ */
 export interface EditionSearch {
   author: string
   title: string
+  year_from: string
+  year_to: string
 }
 
 /**
- * Calls GET /editions/search?author=&title=&page=: the editions of the collection
- * whose work has that author and/or title, in the form of `getEditions`. A blank
- * one is left out of the request, which needs at least one.
+ * Calls GET /editions/search?author=&title=&year_from=&year_to=&page=: the editions
+ * of the collection that have that author and/or title and are from those years, in
+ * the form of `getEditions`. A blank one is left out of the request, which needs at
+ * least one.
  */
 export function searchEditions(
-  { author, title }: EditionSearch,
+  { author, title, year_from, year_to }: EditionSearch,
   page: number = 1,
 ): Promise<EditionsPage> {
   const query = new URLSearchParams()
   if (author.trim()) query.set('author', author.trim())
   if (title.trim()) query.set('title', title.trim())
+  if (year_from.trim()) query.set('year_from', year_from.trim())
+  if (year_to.trim()) query.set('year_to', year_to.trim())
   query.set('page', String(page))
   return request<EditionsPage>(`/editions/search?${query}`)
 }

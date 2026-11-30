@@ -17,14 +17,24 @@ function listPageFromAddress(): number {
   return value !== null && /^[1-9]\d*$/.test(value) ? Number(value) : 1
 }
 
-/** The search that the address names (?author= and/or ?title=), or none. */
+/** A year of the address (?year_from= or ?year_to=): a number from 1500 to 2030, or none. */
+function yearFromAddress(query: URLSearchParams, name: string): string {
+  const value = (query.get(name) ?? '').trim()
+  return /^\d{4}$/.test(value) && Number(value) >= 1500 && Number(value) <= 2030
+    ? value
+    : ''
+}
+
+/** The search that the address names (?author=, ?title=, ?year_from=, ?year_to=), or none. */
 function searchFromAddress(): EditionSearch | null {
   const query = new URLSearchParams(window.location.search)
   const search = {
     author: (query.get('author') ?? '').trim(),
     title: (query.get('title') ?? '').trim(),
+    year_from: yearFromAddress(query, 'year_from'),
+    year_to: yearFromAddress(query, 'year_to'),
   }
-  return search.author || search.title ? search : null
+  return search.author || search.title || search.year_from || search.year_to ? search : null
 }
 
 /** The address of a page of the list, or of the search, so that a reload shows it. */
@@ -32,6 +42,8 @@ function addressOf(search: EditionSearch | null, page: number): string {
   const query = new URLSearchParams()
   if (search?.author) query.set('author', search.author)
   if (search?.title) query.set('title', search.title)
+  if (search?.year_from) query.set('year_from', search.year_from)
+  if (search?.year_to) query.set('year_to', search.year_to)
   if (page !== 1) query.set('page', String(page))
   const text = query.toString()
   return text ? `/?${text}` : '/'
@@ -48,13 +60,15 @@ type State =
  * below it). Each link is the address of the first page of its edition.
  *
  * A small search button is in the top right corner, above the title. It shows (and
- * hides) a box with two fields, author and title (rounded, with the name as the
- * placeholder, like the other boxes to write in; round buttons with the yellowish
- * effect, from `review-styled`); "Search" is enabled when either
- * has something in it. The editions that are found take the place of the list, in
- * the same form and with the same Previous and Next, and "Clear search" brings the
- * whole list back. The search is in the address (?author=&title=&page=), as the page
- * of the list is.
+ * hides) a box with four fields, author and title, and the year from and the year to
+ * (rounded, with the name as the placeholder, like the other boxes to write in; round
+ * buttons with the yellowish effect, from `review-styled`); each is optional, and
+ * "Search" is enabled when any has something in it (and the years are from 1500 to
+ * 2030, the first not after the last: if not, the box says so). The editions that are
+ * found, only those with a known year, take the place of the list, in the same form
+ * and with the same Previous and Next, and "Clear search" brings the whole list back.
+ * The search is in the address (?author=&title=&year_from=&year_to=&page=), as the
+ * page of the list is.
  */
 export default function EditionList() {
   const [number, setNumber] = useState(listPageFromAddress)
@@ -65,6 +79,8 @@ export default function EditionList() {
   const [boxShown, setBoxShown] = useState(search !== null)
   const [author, setAuthor] = useState(search?.author ?? '')
   const [title, setTitle] = useState(search?.title ?? '')
+  const [yearFrom, setYearFrom] = useState(search?.year_from ?? '')
+  const [yearTo, setYearTo] = useState(search?.year_to ?? '')
   const authorField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -94,12 +110,28 @@ export default function EditionList() {
     setNumber(next)
   }
 
-  const canSearch = author.trim() !== '' || title.trim() !== ''
+  // What is wrong with the years typed, if anything (the backend would refuse it)
+  const years = [yearFrom, yearTo].map((text) => text.trim())
+  const yearProblem = years.some(
+    (text) => text !== '' && !(/^\d{4}$/.test(text) && +text >= 1500 && +text <= 2030),
+  )
+    ? 'A year is a number from 1500 to 2030.'
+    : years[0] !== '' && years[1] !== '' && +years[0] > +years[1]
+      ? 'The year from is after the year to.'
+      : null
+  const canSearch =
+    (author.trim() !== '' || title.trim() !== '' || years[0] !== '' || years[1] !== '') &&
+    yearProblem === null
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!canSearch) return
-    const found = { author: author.trim(), title: title.trim() }
+    const found = {
+      author: author.trim(),
+      title: title.trim(),
+      year_from: years[0],
+      year_to: years[1],
+    }
     window.history.replaceState(null, '', addressOf(found, 1))
     setState({ kind: 'loading' })
     setNumber(1)
@@ -109,6 +141,8 @@ export default function EditionList() {
   function clear() {
     setAuthor('')
     setTitle('')
+    setYearFrom('')
+    setYearTo('')
     window.history.replaceState(null, '', addressOf(null, 1))
     setState({ kind: 'loading' })
     setNumber(1)
@@ -196,6 +230,35 @@ export default function EditionList() {
             autoComplete="off"
             onChange={(event) => setTitle(event.target.value)}
           />
+          <div className="editions-search-years">
+            <input
+              type="number"
+              className="styled-input"
+              placeholder="Year from"
+              aria-label="Year from"
+              value={yearFrom}
+              min={1500}
+              max={2030}
+              autoComplete="off"
+              onChange={(event) => setYearFrom(event.target.value)}
+            />
+            <input
+              type="number"
+              className="styled-input"
+              placeholder="Year to"
+              aria-label="Year to"
+              value={yearTo}
+              min={1500}
+              max={2030}
+              autoComplete="off"
+              onChange={(event) => setYearTo(event.target.value)}
+            />
+          </div>
+          {yearProblem && (
+            <p className="editions-search-problem" role="status">
+              {yearProblem}
+            </p>
+          )}
           <div className="editions-search-buttons">
             {search && (
               <button type="button" onClick={clear}>

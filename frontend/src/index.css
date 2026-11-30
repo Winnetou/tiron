@@ -301,6 +301,22 @@ main.login-page {
   font-size: 0.95rem;
 }
 
+/* the year from and the year to, side by side */
+.editions-search-years {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.editions-search-years .styled-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.editions-search-problem {
+  margin: 0;
+  color: #8a2a1a;
+}
+
 .editions-search-buttons {
   display: flex;
   justify-content: flex-end;

@@ -133,11 +133,17 @@ interface Options {
   /** Answer of GET /editions?page=N; defaults to 250 editions. */
   editions?: (page: number) => { items: EditionItem[]; pages: number } | Error
   /**
-   * Answer of GET /editions/search?author=&title=&page=N; defaults to two editions
+   * Answer of GET /editions/search?author=&title=&year_from=&year_to=&page=N; defaults to two editions
    * (of "Prus" and "Lalka", whatever is asked).
    */
   found?: (
-    query: { author?: string; title?: string; page: number },
+    query: {
+      author?: string
+      title?: string
+      year_from?: string
+      year_to?: string
+      page: number
+    },
   ) => { items: EditionItem[]; total?: number; pages?: number } | Error
   /** Answer of POST /tei/entities; defaults to the entities marked in the XML. */
   marked?: (xml: string) => Entity[] | Error
@@ -289,10 +295,17 @@ function fakeBackend(options: Options = {}) {
       const asked = {
         author: query.get('author') ?? undefined,
         title: query.get('title') ?? undefined,
+        year_from: query.get('year_from') ?? undefined,
+        year_to: query.get('year_to') ?? undefined,
         page: Number(query.get('page') ?? 1),
       }
-      if (asked.author === undefined && asked.title === undefined) {
-        return failure(422, new Error('Give an author or a title'))
+      if (
+        asked.author === undefined &&
+        asked.title === undefined &&
+        asked.year_from === undefined &&
+        asked.year_to === undefined
+      ) {
+        return failure(422, new Error('Give an author, a title or a year'))
       }
       const answer = options.found
         ? options.found(asked)
@@ -1013,6 +1026,8 @@ describe('searching the editions on the main page', () => {
   const searchButton = () => within(box()).getByRole('button', { name: 'Search' })
   const author = () => within(box()).getByRole('textbox', { name: 'Author' })
   const title = () => within(box()).getByRole('textbox', { name: 'Title' })
+  const yearFrom = () => within(box()).getByRole('spinbutton', { name: 'Year from' })
+  const yearTo = () => within(box()).getByRole('spinbutton', { name: 'Year to' })
   const searchCalls = () => calls.filter((c) => c.url.startsWith('/editions/search?'))
 
   async function openList(options?: Options, address = '') {
@@ -1284,6 +1299,127 @@ describe('searching the editions on the main page', () => {
     expect(searchCalls()).toHaveLength(0)
     expect(screen.queryByRole('search')).toBeNull()
     expect(links()).toHaveLength(100)
+  })
+
+  describe('by year', () => {
+    it('has two optional fields, Year from and Year to, in the box', async () => {
+      await openList()
+      await userEvent.click(toggle())
+
+      expect(yearFrom()).toHaveValue(null)
+      expect(yearTo()).toHaveValue(null)
+      expect(yearFrom()).toHaveAttribute('placeholder', 'Year from')
+      expect(yearTo()).toHaveAttribute('min', '1500')
+      expect(yearTo()).toHaveAttribute('max', '2030')
+      expect(yearFrom().parentElement).toHaveClass('editions-search-years')
+      expect(yearTo().parentElement).toBe(yearFrom().parentElement)
+    })
+
+    it('can search for the years alone: Search waits for something in any field', async () => {
+      await openList()
+      await userEvent.click(toggle())
+      expect(searchButton()).toBeDisabled()
+
+      await userEvent.type(yearFrom(), '1850')
+      expect(searchButton()).toBeEnabled()
+
+      await userEvent.clear(yearFrom())
+      expect(searchButton()).toBeDisabled()
+      await userEvent.type(yearTo(), '1900')
+      expect(searchButton()).toBeEnabled()
+    })
+
+    it('asks for the years, with the author and the title', async () => {
+      await openList()
+      await userEvent.click(toggle())
+      await userEvent.type(author(), 'Prus')
+      await userEvent.type(yearFrom(), '1880')
+      await userEvent.type(yearTo(), '1900')
+
+      await userEvent.click(searchButton())
+
+      await waitFor(() => expect(searchCalls()).toHaveLength(1))
+      expect(searchCalls()[0].url).toBe(
+        '/editions/search?author=Prus&year_from=1880&year_to=1900&page=1',
+      )
+    })
+
+    it('leaves out the year that is blank', async () => {
+      await openList()
+      await userEvent.click(toggle())
+      await userEvent.type(yearTo(), '1900{Enter}')
+
+      await waitFor(() => expect(searchCalls()).toHaveLength(1))
+      expect(searchCalls()[0].url).toBe('/editions/search?year_to=1900&page=1')
+    })
+
+    it('puts the years in the address', async () => {
+      await openList()
+      await userEvent.click(toggle())
+      await userEvent.type(yearFrom(), '1850')
+      await userEvent.type(yearTo(), '1900')
+      await userEvent.click(searchButton())
+      await waitFor(() => expect(links()).toHaveLength(2))
+      expect(window.location.search).toBe('?year_from=1850&year_to=1900')
+    })
+
+    it('opens on a search of years that the address names, with its fields filled', async () => {
+      await openList({}, '?year_from=1850&year_to=1900&page=1')
+
+      expect(searchCalls().at(-1)!.url).toBe('/editions/search?year_from=1850&year_to=1900&page=1')
+      expect(yearFrom()).toHaveValue(1850)
+      expect(yearTo()).toHaveValue(1900)
+      expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument()
+    })
+
+    it('ignores a year of the address that is not a year', async () => {
+      await openList({}, '?year_from=abc&year_to=3000')
+
+      expect(searchCalls()).toHaveLength(0)
+      expect(links()).toHaveLength(100)
+    })
+
+    it('does not search when the year from is after the year to, and says so', async () => {
+      await openList()
+      await userEvent.click(toggle())
+      await userEvent.type(yearFrom(), '1901')
+      await userEvent.type(yearTo(), '1900')
+
+      expect(screen.getByText('The year from is after the year to.')).toBeInTheDocument()
+      expect(searchButton()).toBeDisabled()
+      await userEvent.type(yearTo(), '{Enter}')
+      expect(searchCalls()).toHaveLength(0)
+
+      await userEvent.clear(yearFrom())
+      await userEvent.type(yearFrom(), '1900')
+
+      expect(screen.queryByText(/after the year to/)).toBeNull()
+      expect(searchButton()).toBeEnabled()
+    })
+
+    it('does not search for a year outside 1500 to 2030, and says so', async () => {
+      await openList()
+      await userEvent.click(toggle())
+
+      await userEvent.type(yearFrom(), '1499')
+      expect(screen.getByText('A year is a number from 1500 to 2030.')).toBeInTheDocument()
+      expect(searchButton()).toBeDisabled()
+
+      await userEvent.clear(yearFrom())
+      await userEvent.type(yearTo(), '2031')
+      expect(searchButton()).toBeDisabled()
+    })
+
+    it('Clear search empties the years too', async () => {
+      await openList({}, '?year_from=1850&year_to=1900')
+      expect(yearFrom()).toHaveValue(1850)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+
+      expect(yearFrom()).toHaveValue(null)
+      expect(yearTo()).toHaveValue(null)
+      expect(window.location.search).toBe('')
+    })
   })
 
   it('works without a login, like the list', async () => {
