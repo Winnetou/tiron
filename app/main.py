@@ -63,7 +63,6 @@ from app.text_tools.tei_xml import (
     CannotTag,
     InvalidTei,
     TextChanged,
-    foreign_language_ranges,
     insert_line_at,
     insert_text_at,
     join_lines_at,
@@ -76,6 +75,7 @@ from app.text_tools.tei_xml import (
     tei_xml_entities,
     tei_xml_sections,
     tei_xml_to_text,
+    unchecked_ranges,
 )
 from app.text_tools.token_occurrences import InvalidToken
 from app.view_models import (
@@ -671,8 +671,10 @@ def spellcheck(request: SpellcheckRequest) -> SpellcheckResult:
 
     The body may also have the `xml`, the TEI XML that `text` is the text of (what
     `POST /tei/text` gave for it): the words in a quotation in another language
-    (`<quote xml:lang="la">`, see `POST .../sections`) are then not checked, and are
-    reported as correct, as the dictionary is a Polish one. If `text` is not the
+    (`<quote xml:lang="la">`, see `POST .../sections`), and those in a bibliographical
+    reference (`<bibl>`) or a reference (`<ref>`), as marked in the NER view, are then
+    not checked, and are reported as correct (the dictionary is a Polish one, and
+    a reference is not text to correct). If `text` is not the
     text of the `xml` the response is 422.
 
     The dictionary is loaded when the backend starts (see `lifespan`). If it is
@@ -689,7 +691,7 @@ def spellcheck(request: SpellcheckRequest) -> SpellcheckResult:
                         status.HTTP_422_UNPROCESSABLE_CONTENT,
                         "The text is not the text of the XML",
                     )
-                ignore = foreign_language_ranges(request.xml)
+                ignore = unchecked_ranges(request.xml)
             except InvalidTei as exc:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)

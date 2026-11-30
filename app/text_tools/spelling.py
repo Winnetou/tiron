@@ -244,9 +244,10 @@ def check_words(
     "jey" correct.
 
     `ignore` are stretches of `text` (`start`, `end`: offsets, counted in code
-    points) that are not Polish, a quotation in Latin: the words in them are not
-    checked, they are reported as correct. (The dictionary is Polish; what is in
-    another language is not misspelt for it.)
+    points) that are not to be checked, a quotation in Latin or a bibliographical
+    reference: the words in them are not checked, they are reported as correct. (The
+    dictionary is Polish; what is in another language is not misspelt for it, and a
+    reference is not text to correct.)
 
     `verdict` is a function from `word_verdict(legal)`. Without it one is made for
     this text. To check many texts with the same `legal` (the pages of an edition)

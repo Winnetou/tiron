@@ -3313,6 +3313,8 @@ class TestTeiEntities:
 
 
 class TestSpellcheckOfQuotations:
+    """Quotations in another language, and references (bibl, ref), are not checked."""
+
     def foreign_xml(self):
         xml = str(text_to_tei_xml("ala mens sana ma"))
         return xml.replace("mens sana", '<quote xml:lang="la">mens sana</quote>')
@@ -3332,6 +3334,30 @@ class TestSpellcheckOfQuotations:
 
         assert response.status_code == 200
         assert self.wrong(response) == []
+
+    @pytest.mark.parametrize("label", ["bibl", "ref"])
+    def test_the_words_of_a_reference_are_not_flagged_either(self, label):
+        xml = str(text_to_tei_xml("ala mens sana ma")).replace(
+            "mens sana", f"<{label}>mens sana</{label}>"
+        )
+
+        response = client.post(
+            "/spellcheck", json={"text": "ala mens sana ma", "xml": xml}
+        )
+
+        assert response.status_code == 200
+        assert self.wrong(response) == []
+
+    def test_the_words_of_other_entities_are_flagged(self):
+        xml = str(text_to_tei_xml("ala mens sana ma")).replace(
+            "mens sana", "<persName>mens sana</persName>"
+        )
+
+        response = client.post(
+            "/spellcheck", json={"text": "ala mens sana ma", "xml": xml}
+        )
+
+        assert self.wrong(response) == ["mens", "sana"]
 
     def test_without_the_xml_they_are_flagged(self):
         response = client.post("/spellcheck", json={"text": "ala mens sana ma"})

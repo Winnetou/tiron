@@ -15,7 +15,6 @@ from app.text_tools.tei_xml import (
     CannotTag,
     InvalidTei,
     TextChanged,
-    foreign_language_ranges,
     insert_line_at,
     insert_text_at,
     join_lines_at,
@@ -28,8 +27,9 @@ from app.text_tools.tei_xml import (
     tei_xml_entities,
     tei_xml_sections,
     tei_xml_to_text,
-    text_and_foreign_language_ranges,
+    text_and_unchecked_ranges,
     text_to_tei_xml,
+    unchecked_ranges,
 )
 
 TEXT = (
@@ -1276,13 +1276,13 @@ class TestMarkSectionQuote:
         assert mark(xml, "ma", "quote", lang="la") == xml
 
 
-class TestForeignLanguageRanges:
+class TestUncheckedRanges:
     def test_the_stretches_in_another_language(self):
         xml = mark(
             generated("Ala ma kota. Mens sana tu."), "Mens sana", "quote", lang="la"
         )
 
-        assert foreign_language_ranges(xml) == [(13, 22)]
+        assert unchecked_ranges(xml) == [(13, 22)]
 
     def test_a_quotation_in_ancient_greek_is_foreign_too(self):
         xml = mark(
@@ -1293,31 +1293,69 @@ class TestForeignLanguageRanges:
         )
 
         assert '<quote xml:lang="grc">Γνῶθι σεαυτόν</quote>' in xml
-        assert foreign_language_ranges(xml) == [(13, 26)]
+        assert unchecked_ranges(xml) == [(13, 26)]
 
     def test_none_without_a_quote(self):
-        assert foreign_language_ranges(generated("Ala ma kota")) == []
+        assert unchecked_ranges(generated("Ala ma kota")) == []
 
     def test_a_quote_in_polish_is_not_foreign(self):
         xml = str(generated("Ala ma kota")).replace(
             "<p>Ala", '<p><quote xml:lang="pl">Ala</quote>'
         )
 
-        assert foreign_language_ranges(xml) == []
+        assert unchecked_ranges(xml) == []
+
+    @pytest.mark.parametrize("label", ["bibl", "ref"])
+    def test_a_reference_is_not_checked(self, label):
+        xml = tag(
+            generated("Ala ma kota. Pan Tadeusz, s. 5 tu."), "Pan Tadeusz, s. 5", label
+        )
+
+        assert f"<{label}>Pan Tadeusz, s. 5</{label}>" in xml
+        assert unchecked_ranges(xml) == [(13, 30)]
+
+    @pytest.mark.parametrize("label", ["persName", "placeName", "orgName", "date"])
+    def test_the_other_entities_are_checked(self, label):
+        xml = tag(generated("Ala ma kota. Jan Kowalski tu."), "Jan Kowalski", label)
+
+        assert unchecked_ranges(xml) == []
+
+    def test_quotations_and_references_together_in_the_order_of_the_text(self):
+        xml = generated("Ala ma kota. Mens sana tu. Pan Tadeusz, s. 5 koniec.")
+        xml = mark(xml, "Mens sana", "quote", lang="la")
+        xml = tag(xml, "Pan Tadeusz, s. 5", "bibl")
+
+        assert unchecked_ranges(xml) == [(13, 22), (27, 44)]
+
+    def test_a_reference_in_a_quotation_is_listed_after_the_quotation(self):
+        xml = mark(
+            generated("Ala ma kota. Mens sana tu."), "Mens sana", "quote", lang="la"
+        )
+        xml = tag(xml, "sana", "ref")
+
+        assert unchecked_ranges(xml) == [(13, 22), (18, 22)]
+
+    def test_a_reference_is_in_the_list_with_the_text(self):
+        xml = tag(generated("Ala ma kota. Pan Tadeusz tu."), "Pan Tadeusz", "bibl")
+
+        assert text_and_unchecked_ranges(xml) == (
+            "Ala ma kota. Pan Tadeusz tu.",
+            [(13, 24)],
+        )
 
     def test_a_quote_without_a_language_is_not_foreign(self):
         xml = generated("Ala ma kota").replace("<p>Ala", "<p><quote>Ala</quote>")
 
-        assert foreign_language_ranges(xml) == []
+        assert unchecked_ranges(xml) == []
 
 
-class TestTextAndForeignLanguageRanges:
+class TestTextAndUncheckedRanges:
     def test_both_from_one_reading(self):
         xml = mark(
             generated("Ala ma kota. Mens sana tu."), "Mens sana", "quote", lang="la"
         )
 
-        assert text_and_foreign_language_ranges(xml) == (
+        assert text_and_unchecked_ranges(xml) == (
             "Ala ma kota. Mens sana tu.",
             [(13, 22)],
         )
@@ -1334,14 +1372,14 @@ class TestTextAndForeignLanguageRanges:
         ],
     )
     def test_the_same_as_the_two_functions(self, xml):
-        assert text_and_foreign_language_ranges(xml) == (
+        assert text_and_unchecked_ranges(xml) == (
             tei_xml_to_text(xml),
-            foreign_language_ranges(xml),
+            unchecked_ranges(xml),
         )
 
     def test_xml_that_is_not_tei_is_refused(self):
         with pytest.raises(InvalidTei):
-            text_and_foreign_language_ranges("<x/>")
+            text_and_unchecked_ranges("<x/>")
 
 
 class TestMarkSectionToc:

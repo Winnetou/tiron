@@ -83,8 +83,8 @@ def find_chunk_matches(
     """The words of `text` that have one of `substrings` in them and that the spell
     check flags (see `check_words`: a word split over two lines is judged as one
     word, and the spellings that are legal in the edition count as correct), in
-    order. The words in the stretches `ignore` (quotations in another language) are
-    not checked, so they are not found.
+    order. The words in the stretches `ignore` (quotations in another language,
+    references) are not checked, so they are not found.
 
     Raises SpellcheckUnavailable if the dictionary cannot be loaded.
     """
