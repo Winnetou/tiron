@@ -2722,6 +2722,7 @@ describe('structure view', () => {
         'Table of contents',
         'Note group',
         'Note',
+        'Margin note',
         'Quote in another language',
       ])
       expect(confirmButton()).toBeInTheDocument()
@@ -2875,6 +2876,7 @@ describe('structure view', () => {
       ['Table of contents', 'toc'],
       ['Note group', 'note_group'],
       ['Note', 'note'],
+      ['Margin note', 'margin_note'],
     ])('sends %s to the backend as %s', async (label, section) => {
       await openStructure()
 
@@ -2888,6 +2890,36 @@ describe('structure view', () => {
         end: 10,
         text: '84 KATEDRA',
         section,
+      })
+    })
+
+    describe('a margin note', () => {
+      it('is offered after Note, and has no number or language to give', async () => {
+        await openStructure()
+        select('I. Alfa')
+
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+
+        expect(screen.queryByRole('textbox', { name: 'Note number' })).toBeNull()
+        expect(screen.queryByRole('combobox', { name: 'Language' })).toBeNull()
+        expect(confirmButton()).toBeEnabled()
+      })
+
+      it('is sent as margin_note, alone, and the page says it is marked', async () => {
+        await openStructure()
+        select('I. Alfa')
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+
+        await userEvent.click(confirmButton())
+
+        await waitFor(() => expect(sectionCalls()).toHaveLength(1))
+        expect(sectionCalls()[0].body).toEqual({
+          start: TEXT.indexOf('I. Alfa'),
+          end: TEXT.indexOf('I. Alfa') + 7,
+          text: 'I. Alfa',
+          section: 'margin_note',
+        })
+        expect(await screen.findByRole('status')).toHaveTextContent('Marked as margin note.')
       })
     })
 
@@ -2972,6 +3004,9 @@ describe('structure view', () => {
 
         await userEvent.selectOptions(dropdown(), 'Note group')
         expect(noteNumber()).toBeNull()
+
+        await userEvent.selectOptions(dropdown(), 'Margin note')
+        expect(noteNumber()).toBeNull() // a margin note takes no number
       })
 
       it('is sent as n with the note', async () => {
@@ -10780,5 +10815,95 @@ describe('the cog wheel of the buttons of a word', () => {
       'Remove line break ↓',
     ])
     expect(cog('tey')).toBeNull()
+  })
+})
+
+describe('a note in the margin', () => {
+  const XML = xmlOf('Ala <note place="margin">notka</note> ma kota')
+  const MARGIN = { start: 4, end: 9, open: '<note place="margin">', close: '</note>' }
+  const sectionCalls = () => calls.filter((c) => c.url === '/tei/sections')
+  const notes = () => [...document.querySelectorAll('.margin-note')]
+
+  async function open(options: Options = {}) {
+    await openPage({
+      page: () => ({ content: XML }),
+      sections: () => [MARGIN],
+      ...options,
+    })
+    await waitFor(() => expect(pageText().textContent).toBe('Ala notka ma kota'))
+  }
+
+  it('is shown at the side, in a box of its own, in the correction view', async () => {
+    await open()
+
+    await waitFor(() => expect(notes()).toHaveLength(1))
+    expect(notes()[0]).toHaveTextContent('notka')
+    expect(notes()[0]).toHaveAttribute('data-label', 'Margin note')
+    expect(getComputedStyle(notes()[0]).float).toBe('right')
+  })
+
+  it('does not change the text: the same text, the note where it stands', async () => {
+    await open()
+    await waitFor(() => expect(notes()).toHaveLength(1))
+
+    expect(pageText().textContent).toBe('Ala notka ma kota')
+    expect(pageText().contains(notes()[0])).toBe(true)
+  })
+
+  it('is shown in the text view too', async () => {
+    await open()
+    await userEvent.click(screen.getByRole('button', { name: 'Text' }))
+
+    await waitFor(() => expect(notes()).toHaveLength(1))
+    expect(notes()[0]).toHaveTextContent('notka')
+    expect(pageText().textContent).toBe('Ala notka ma kota')
+  })
+
+  it('is not marked in the NER view, which shows the text as it is', async () => {
+    await open()
+    await waitFor(() => expect(notes()).toHaveLength(1))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Named entity recognition' }))
+
+    await waitFor(() => expect(notes()).toHaveLength(0))
+  })
+
+  it('asks the backend for the sections only when the page has a margin note', async () => {
+    await open()
+    await waitFor(() => expect(sectionCalls().length).toBeGreaterThan(0))
+    expect(sectionCalls()[0].body).toEqual({ xml: XML })
+  })
+
+  it('does not ask for them, and shows no box, on a page without one', async () => {
+    await openPage()
+    await waitFor(() => expect(pageText().textContent).toBe('text of page 0'))
+
+    expect(sectionCalls()).toHaveLength(0)
+    expect(notes()).toHaveLength(0)
+  })
+
+  it('shows no box for another note or section', async () => {
+    await open({
+      page: () => ({ content: xmlOf('Ala <note>notka</note> ma kota') }),
+      sections: () => [{ start: 4, end: 9, open: '<note>', close: '</note>' }],
+    })
+
+    expect(notes()).toHaveLength(0)
+  })
+
+  it('shows the text without a box when the sections cannot be had', async () => {
+    await open({ sections: () => new Error('No') })
+
+    expect(pageText().textContent).toBe('Ala notka ma kota')
+    expect(notes()).toHaveLength(0)
+  })
+
+  it('has the words of the note that can be corrected like the others', async () => {
+    await open({ spell: (text) => wordsOf(text, ['notka']) })
+    await waitFor(() => expect(notes()).toHaveLength(1))
+
+    await userEvent.click(within(notes()[0] as HTMLElement).getByText('notka'))
+
+    expect(await screen.findByRole('textbox', { name: /^Correct / })).toHaveValue('notka')
   })
 })

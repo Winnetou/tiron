@@ -1057,6 +1057,84 @@ class TestMarkSectionFw:
             mark(xml, "ota i", "header")
 
 
+class TestMarkSectionMarginNote:
+    """A note in the margin is <note place="margin">: a note that is not part of the
+    body of the page."""
+
+    def test_a_margin_note(self):
+        xml = mark(
+            generated("Ala ma kota notka na marginesie"),
+            "notka na marginesie",
+            "margin_note",
+        )
+
+        assert (
+            inner(xml)
+            == '<p>Ala ma kota <note place="margin">notka na marginesie</note></p>'
+        )
+
+    def test_the_text_does_not_change(self):
+        original = generated("Ala ma kota\nnotka\ndalej")
+
+        xml = mark(original, "notka", "margin_note")
+
+        assert tei_xml_to_text(xml) == tei_xml_to_text(original)
+        assert '<note place="margin">notka</note>' in xml
+
+    def test_it_can_span_a_line_break(self):
+        original = generated("a\nprzypis jeden\ndalej b")
+
+        xml = mark(original, "przypis jeden\ndalej", "margin_note")
+
+        assert tei_xml_to_text(xml) == tei_xml_to_text(original)
+        assert '<note place="margin">przypis jeden<lb/>dalej</note>' in xml
+
+    def test_it_is_not_a_plain_note(self):
+        plain = mark(generated("a notka b"), "notka", "note")
+        margin = mark(generated("a notka b"), "notka", "margin_note")
+
+        assert "<note>notka</note>" in plain
+        assert 'place="margin"' not in plain
+        assert '<note place="margin">notka</note>' in margin
+
+    def test_marking_the_same_margin_note_again_changes_nothing(self):
+        once = mark(generated("x notka y"), "notka", "margin_note")
+
+        assert mark(once, "notka", "margin_note") == once
+
+    def test_a_number_is_not_for_a_margin_note(self):
+        with pytest.raises(CannotTag, match="number"):
+            mark(generated("Ala"), "Ala", "margin_note", n="1")
+
+    def test_a_language_is_not_for_a_margin_note(self):
+        with pytest.raises(CannotTag, match="language"):
+            mark(generated("Ala"), "Ala", "margin_note", lang="la")
+
+    def test_it_cannot_span_paragraphs(self):
+        xml = generated("Ala ma\n\nkota")
+
+        with pytest.raises(CannotTag, match="more than one paragraph"):
+            mark(xml, "ma\n\nkota", "margin_note")
+
+    def test_it_is_listed_among_the_sections_with_its_tag_as_written(self):
+        xml = mark(generated("Ala notka ma"), "notka", "margin_note")
+
+        (section,) = tei_xml_sections(xml)
+
+        assert section["open"] == '<note place="margin">'
+        assert section["close"] == "</note>"
+        assert tei_xml_to_text(xml)[section["start"] : section["end"]] == "notka"
+
+    def test_margin_notes_can_be_put_in_a_note_group(self):
+        xml = mark(generated("a jeden dwa b"), "jeden", "margin_note")
+        xml = mark(xml, "dwa", "margin_note")
+
+        grouped = mark(xml, "jeden dwa", "note_group")
+
+        assert tei_xml_to_text(grouped) == tei_xml_to_text(xml)
+        assert "<noteGrp>" in grouped
+
+
 class TestMarkSectionNotes:
     """A note is <note> around the text; a note group is a <noteGrp> of notes."""
 

@@ -14,10 +14,69 @@ const entity = (text: string, start: number, label = 'persName'): Entity => ({
   start,
   end: start + [...text].length,
 })
-const joined = (text: string, words: Word[], entities: Entity[]) =>
-  buildSegments(text, words, entities)
+const joined = (text: string, words: Word[], entities: Entity[], margins = [] as { start: number; end: number }[]) =>
+  buildSegments(text, words, entities, margins)
     .map((segment) => segment.text)
     .join('')
+
+describe('buildSegments with notes in the margin', () => {
+  it('cuts the text at the note and marks its segments as margin', () => {
+    const text = 'Ala notka ma kota'
+
+    expect(buildSegments(text, [], [], [{ start: 4, end: 9 }])).toEqual([
+      { text: 'Ala ' },
+      { text: 'notka', margin: true },
+      { text: ' ma kota' },
+    ])
+  })
+
+  it('cuts a word that the note starts or ends in the middle of', () => {
+    const w = [word('Alanotka', 0)]
+
+    const segments = buildSegments('Alanotka ma', w, [], [{ start: 3, end: 8 }])
+
+    expect(segments.map((s) => [s.text, s.margin === true])).toEqual([
+      ['Ala', false],
+      ['notka', true],
+      [' ma', false],
+    ])
+    expect(segments[0].word).toBe(w[0])
+    expect(segments[1].word).toBe(w[0])
+  })
+
+  it('counts code points, as the backend does', () => {
+    const text = '😀 notka ma'
+
+    expect(buildSegments(text, [], [], [{ start: 2, end: 7 }])[1]).toEqual({
+      text: 'notka',
+      margin: true,
+    })
+  })
+
+  it('puts the text together again', () => {
+    expect(
+      joined('Ala notka ma kota', [word('Ala', 0)], [], [{ start: 4, end: 9 }]),
+    ).toBe('Ala notka ma kota')
+  })
+
+  it('skips a note that is outside the text, empty, or inside the one before', () => {
+    const text = 'Ala notka ma'
+
+    expect(
+      buildSegments(text, [], [], [
+        { start: 100, end: 120 },
+        { start: 5, end: 5 },
+        { start: 4, end: 9 },
+        { start: 6, end: 8 },
+      ]),
+    ).toEqual([{ text: 'Ala ' }, { text: 'notka', margin: true }, { text: ' ma' }])
+  })
+
+  it('has no margin without notes', () => {
+    expect(buildSegments('Ala ma', [], [])).toEqual([{ text: 'Ala ma' }])
+    expect(buildSegments('Ala ma', [], [], [])).toEqual([{ text: 'Ala ma' }])
+  })
+})
 
 describe('buildSegments', () => {
   it('is the whole text as one plain segment when there is nothing to mark', () => {

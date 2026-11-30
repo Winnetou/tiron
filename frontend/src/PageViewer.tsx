@@ -1,5 +1,10 @@
-import { useRef, useState, type ReactNode, type UIEvent } from 'react'
-import { getSpellingSuggestions, type EditionMetadata, type Page } from './api'
+import { useEffect, useRef, useState, type ReactNode, type UIEvent } from 'react'
+import {
+  getSpellingSuggestions,
+  teiSections,
+  type EditionMetadata,
+  type Page,
+} from './api'
 import { editionSummary } from './editionLabel'
 import type { EntityExample } from './EditionWideEntities'
 import { entityKey, type Decision, type Entity } from './entities'
@@ -235,6 +240,35 @@ export default function PageViewer({
   const scanDone = page.scan_uri !== null && scan?.src === page.scan_uri
   const scanLoading = page.scan_uri !== null && !scanDone
   const scanFailed = scanDone && scan.failed
+  // The notes in the margin of the page: where they are in the text, as the backend
+  // gives them for the XML. They are only asked for when the XML has one.
+  const [marginFound, setMarginFound] = useState<{
+    xml: string
+    ranges: { start: number; end: number }[]
+  } | null>(null)
+  useEffect(() => {
+    const xml = page.content
+    if (!xml.includes('place="margin"')) return
+    let current = true
+    teiSections(xml)
+      .then(
+        (spans) =>
+          current &&
+          setMarginFound({
+            xml,
+            ranges: spans
+              .filter(
+                ({ open }) => open.startsWith('<note') && open.includes('place="margin"'),
+              )
+              .map(({ start, end }) => ({ start, end })),
+          }),
+      )
+      .catch(() => current && setMarginFound({ xml, ranges: [] }))
+    return () => {
+      current = false
+    }
+  }, [page.content])
+  const margins = marginFound?.xml === page.content ? marginFound.ranges : undefined
   // The pages are numbered from 0: with a known count, the last one is count - 1
   const onLastPage =
     metadata?.page_count != null && page.number >= metadata.page_count - 1
@@ -524,6 +558,8 @@ export default function PageViewer({
             onSplitLine={view === 'correction' ? onSplitLine : undefined}
             onJoinLines={view === 'correction' ? onJoinLines : undefined}
             highlight={view === 'correction' ? highlight : null}
+            // the notes in the margin are shown at the side, in the correction view...
+            margins={view === 'correction' ? margins : undefined}
           />
         )}
         {view === 'text' && (
@@ -537,6 +573,8 @@ export default function PageViewer({
             onReject={onRejectEntity}
             onCorrectWord={onCorrectWord}
             onLegalSpelling={onLegalSpelling}
+            // ... and in the text
+            margins={margins}
           />
         )}
         {view === 'xml' && <XmlView xml={page.content} />}

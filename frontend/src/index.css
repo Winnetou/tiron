@@ -780,6 +780,38 @@ main.loading-page {
   font-variant-ligatures: none; /* show characters as OCR'd */
 }
 
+/* A note in the margin of the page: it is not the body, so it is set at the right side,
+   in a box of its own, level with where it stands in the text (the text itself is
+   not changed: only where it is drawn). The name of the box is from the stylesheet,
+   so it is not text and cannot be selected. */
+.margin-note {
+  float: right;
+  clear: right;
+  box-sizing: border-box;
+  width: 11rem;
+  margin: 0.15rem 0 0.4rem 0.9rem;
+  padding: 0.2rem 0.5rem;
+  border-left: 3px solid #b08d57;
+  border-radius: 0 0.3rem 0.3rem 0;
+  background: rgba(226, 205, 160, 0.35);
+  font-size: 0.8em;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.margin-note::before {
+  content: attr(data-label);
+  display: block;
+  color: #7d6234;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  font-style: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Named entities in the text: yellow, in a rounded border, until confirmed. */
 .entity {
   padding: 0 0.2em;

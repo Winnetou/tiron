@@ -498,6 +498,8 @@ def mark_page_section(
     - `toc`: `<div type="toc">` around whole paragraphs
     - `note`: `<note>` around the text, like an entity; with the optional `n`
       (e.g. `"n": "1"`, only for a note) it is `<note n="1">`
+    - `margin_note`: `<note place="margin">` around the text: a note in the margin
+      of the page, which is not part of the page's body (it takes no `n`)
     - `quote`: `<quote xml:lang="la">` around the text, a quotation in another
       language; the body must also have `lang`, the code of the language: one of
       `ru`, `en`, `de`, `es`, `fr`, `it`, `la`, `grc` (Ancient Greek) (`lang`
