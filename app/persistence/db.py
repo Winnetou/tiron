@@ -80,7 +80,7 @@ from app.text_tools.tei_xml import (
     tei_xml_entities,
     tei_xml_sections,
     tei_xml_to_text,
-    text_and_foreign_language_ranges,
+    text_and_unchecked_ranges,
 )
 from app.text_tools.token_occurrences import (
     check_token,
@@ -726,7 +726,7 @@ class Database:
             if not row["xml_content_corrected"]:
                 continue
             try:
-                text, foreign = text_and_foreign_language_ranges(
+                text, unchecked = text_and_unchecked_ranges(
                     row["xml_content_corrected"]
                 )
             except InvalidTei:
@@ -735,7 +735,7 @@ class Database:
             if not candidates:
                 continue
             correct_here = {
-                w.start: w.correct for w in check_words(text, legal, foreign)
+                w.start: w.correct for w in check_words(text, legal, unchecked)
             }
             all_tokens = tokenize(text)
             index_at = {match.start(): i for i, match in enumerate(all_tokens)}
@@ -777,13 +777,14 @@ class Database:
             return None
         if not row["xml_content_corrected"]:
             return []
-        text, foreign = text_and_foreign_language_ranges(row["xml_content_corrected"])
+        text, unchecked = text_and_unchecked_ranges(row["xml_content_corrected"])
         legal = self.get_legal_spellings(edition_id)
         return [
             MissingHyphen.model_validate(vars(found))
             for found in find_missing_hyphens(text, legal)
-            # a word in a quotation in another language is not Polish
-            if not any(a <= found.start and found.end <= b for a, b in foreign)
+            # a word in a quotation in another language is not Polish, and one in a
+            # reference (bibl, ref) is not checked
+            if not any(a <= found.start and found.end <= b for a, b in unchecked)
         ]
 
     def get_token_occurrences(
@@ -851,10 +852,10 @@ class Database:
             if not xml:
                 continue
             try:
-                text, foreign = text_and_foreign_language_ranges(xml)
+                text, unchecked = text_and_unchecked_ranges(xml)
             except InvalidTei:
                 continue
-            for match in find_chunk_matches(text, substrings, legal, foreign):
+            for match in find_chunk_matches(text, substrings, legal, unchecked):
                 counts[match.text] = counts.get(match.text, 0) + 1
                 shown = places.setdefault(match.text, [])
                 if len(shown) < _OCCURRENCES_SHOWN:
@@ -901,22 +902,22 @@ class Database:
             if not xml:
                 continue
             try:
-                text, foreign = text_and_foreign_language_ranges(xml)
+                text, unchecked = text_and_unchecked_ranges(xml)
             except InvalidTei:
                 continue
-            pages.append((row["number"], text, foreign, tokenize(text)))
+            pages.append((row["number"], text, unchecked, tokenize(text)))
         # One for all the pages: a word is looked up in the dictionary once, however
         # many pages it is on, and not at all if it is too rare to be offered (the
         # dictionary is by far the slowest part).
         verdict = only_frequent_words_looked_up(
-            [(text, foreign, tokens) for _, text, foreign, tokens in pages],
+            [(text, unchecked, tokens) for _, text, unchecked, tokens in pages],
             word_verdict(legal),
         )
         places: dict[str, list[SpellingOccurrence]] = {}
         counts: dict[str, int] = {}
-        for number, text, foreign, tokens in pages:
+        for number, text, unchecked, tokens in pages:
             for match in find_inner_flagged_words(
-                text, legal, foreign, verdict, tokens
+                text, legal, unchecked, verdict, tokens
             ):
                 counts[match.text] = counts.get(match.text, 0) + 1
                 shown = places.setdefault(match.text, [])

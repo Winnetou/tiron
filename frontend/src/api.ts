@@ -297,7 +297,8 @@ export async function getSpellingSuggestions(
  * its character offsets and whether it is spelled correctly. The backend alone
  * decides what a word is. With the edition the text is from, the spellings that
  * were made legal in that edition count as correct. With the XML the text is of,
- * the words in a quotation in another language are not checked.
+ * the words in a quotation in another language, and in a `bibl` or a `ref` (marked
+ * in the NER view), are not checked.
  */
 export async function spellcheck(
   text: string,

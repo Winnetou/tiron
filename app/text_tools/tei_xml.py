@@ -1227,29 +1227,43 @@ SECTIONS: dict[str, tuple[str, dict[str, str]]] = {
 }
 
 
-def text_and_foreign_language_ranges(xml: str) -> tuple[str, list[tuple[int, int]]]:
+# The elements whose text is not checked for spelling, besides a quotation in another
+# language: a bibliographical reference (<bibl>) and a reference (<ref>), which are
+# what they are in the old print, not words of the page to correct.
+UNCHECKED_ELEMENTS = frozenset({"bibl", "ref"})
+
+
+def _is_unchecked(node: TagNode) -> bool:
+    """Is the text of the element left out of the spelling check? It is for a
+    quotation in another language than Polish (`<quote xml:lang="la">`), and for a
+    bibliographical reference (`<bibl>`) or a reference (`<ref>`)."""
+    if node.local_name in UNCHECKED_ELEMENTS:
+        return True
+    lang = _attributes(node).get(_LANG) if node.local_name == "quote" else None
+    return lang is not None and lang.lower().split("-")[0] != "pl"
+
+
+def text_and_unchecked_ranges(xml: str) -> tuple[str, list[tuple[int, int]]]:
     """The text of a TEI document (as tei_xml_to_text gives it) and the stretches of
-    it that are quotations in another language than Polish, `<quote xml:lang="la">`
-    (as foreign_language_ranges gives them), from one reading of the XML: for the
-    code that needs both, which would otherwise parse the document twice.
+    it that the spelling check leaves alone (as unchecked_ranges gives them), from one
+    reading of the XML: for the code that needs both, which would otherwise parse the
+    document twice.
 
     Raises InvalidTei if the XML is not a TEI document (see _parse_tei)."""
-
-    def foreign(node: TagNode) -> bool:
-        lang = _attributes(node).get(_LANG) if node.local_name == "quote" else None
-        return lang is not None and lang.lower().split("-")[0] != "pl"
-
-    text, found = _marked_elements(_text_element(_parse_tei(xml)), foreign)
+    text, found = _marked_elements(_text_element(_parse_tei(xml)), _is_unchecked)
     return text, [(start, end) for _, start, end in found]
 
 
-def foreign_language_ranges(xml: str) -> list[tuple[int, int]]:
-    """The stretches of the text (as tei_xml_to_text gives it) that are quotations
-    in another language than Polish, `<quote xml:lang="la">`: `start` and `end`,
-    in code points, in the order of the document (outer ones first).
+def unchecked_ranges(xml: str) -> list[tuple[int, int]]:
+    """The stretches of the text (as tei_xml_to_text gives it) that the spelling check
+    leaves alone: quotations in another language than Polish (`<quote
+    xml:lang="la">`), which a Polish dictionary does not know, and bibliographical
+    references (`<bibl>`) and references (`<ref>`), as marked in the NER view.
+    `start` and `end`, in code points, in the order of the document (outer ones
+    first).
 
     Raises InvalidTei if the XML is not a TEI document (see _parse_tei)."""
-    return text_and_foreign_language_ranges(xml)[1]
+    return text_and_unchecked_ranges(xml)[1]
 
 
 def _blocks_around(node: TextNode, text_element: TagNode) -> TagNode | None:
